@@ -219,6 +219,8 @@ const adDetailsSchema = z
         title: z.string().min(1),
         type: z.enum(['ostan', 'shahrestan', 'bakhsh', 'dehestan', 'shahr_roosta']),
         parent: z.number().int().positive().nullable().optional(),
+        latitude: z.number().min(-90).max(90).nullable().optional(),
+        longitude: z.number().min(-180).max(180).nullable().optional(),
         parentLocation: z
           .object({
             id: z.number().int().positive(),

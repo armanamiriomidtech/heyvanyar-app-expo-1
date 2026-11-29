@@ -46,6 +46,8 @@ const storedLocationSelectionSchema = z
     pathIds: z.array(z.number().int().positive()),
     type: z.enum(['ostan', 'shahrestan', 'bakhsh', 'dehestan', 'shahr_roosta', 'iran']),
     locationId: z.number().int().positive().nullable(),
+    latitude: z.number().min(-90).max(90).nullable().optional(),
+    longitude: z.number().min(-180).max(180).nullable().optional(),
     selected: z.boolean(),
   })
   .strict();
@@ -180,6 +182,8 @@ function mapAdLocation(ad: AdDetails) {
           pathIds: [location.id],
           type: location.type,
           locationId: location.id,
+          latitude: location.latitude ?? null,
+          longitude: location.longitude ?? null,
           selected: true,
         }
       : null,

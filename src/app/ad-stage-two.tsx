@@ -83,9 +83,11 @@ export default function AdStageTwoScreen() {
         ? [
             {
               ...savedSelection,
-              key: `whole:${savedSelection.locationId}`,
+              key: `location:${savedSelection.locationId}`,
               whole: false,
-              pathIds: [savedSelection.locationId],
+              pathIds: savedSelection.pathIds.length
+                ? savedSelection.pathIds
+                : [savedSelection.locationId],
               selected: true,
             },
           ]
@@ -99,10 +101,12 @@ export default function AdStageTwoScreen() {
       setShowLocationPicker(false);
       return;
     }
+    const locationChanged = selectedLocation?.locationId !== details.locationId;
     updateDetails({
       locationId: selectedLocation?.locationId ?? null,
       locationTitle: selectedLocation?.title ?? null,
       locationSelection: selectedLocation ?? null,
+      ...(locationChanged ? { latitude: null, longitude: null } : {}),
     });
     setShowLocationPicker(false);
   };
@@ -325,6 +329,8 @@ export default function AdStageTwoScreen() {
         onSelectionChange={setLocationPickerSelection}
         selection={locationPickerSelection}
         selectionMode="single"
+        maxDepth={2}
+        allowWholeSelection={false}
         visible={showLocationPicker}
       />
     </SafeAreaView>

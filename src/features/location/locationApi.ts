@@ -9,6 +9,8 @@ const locationSchema = z
     title: z.string().min(1),
     type: z.enum(['ostan', 'shahrestan', 'bakhsh', 'dehestan', 'shahr_roosta']),
     parent: z.number().int().positive().nullable(),
+    latitude: z.number().min(-90).max(90).nullable().optional(),
+    longitude: z.number().min(-180).max(180).nullable().optional(),
   })
   .passthrough();
 
@@ -22,6 +24,8 @@ export interface LocationSelectionAction {
   pathIds: number[];
   type: Location['type'] | 'iran';
   locationId: number | null;
+  latitude?: number | null;
+  longitude?: number | null;
   selected: boolean;
 }
 

@@ -78,6 +78,9 @@ export default function AdStageThreeScreen() {
     Number.isFinite(value.longitude) &&
     value.longitude >= -180 &&
     value.longitude <= 180;
+  const selectedLocation = details.locationSelection;
+  const initialMapCenter =
+    selectedLocation && hasCoordinates(selectedLocation) ? selectedLocation : null;
   const titleLength = details.title.trim().length;
   const descriptionLength = details.description.trim().length;
   const price = Number(details.price);
@@ -260,10 +263,16 @@ export default function AdStageThreeScreen() {
           {strings.tabs.adCoordinateLabel}
         </Text>
         <NeshanMap
+          key={
+            initialMapCenter
+              ? `${details.locationId}:${initialMapCenter.latitude}:${initialMapCenter.longitude}`
+              : 'default-map-center'
+          }
           backgroundColor={colors.backgroundElement}
           coordinate={hasCoordinates(details) ? details : null}
           editable
           errorColor={colors.error}
+          initialCenter={initialMapCenter}
           onError={() => setErrorMessage(strings.tabs.neshanMapLoadError)}
           onCoordinateSelect={(coordinate: MapCoordinates) => {
             setErrorMessage('');

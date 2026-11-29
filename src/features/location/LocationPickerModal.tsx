@@ -27,6 +27,8 @@ interface LocationPickerModalProps {
   selection: LocationSelectionAction[];
   initialLocation?: LocationSelectionAction;
   selectionMode?: 'multiple' | 'single';
+  maxDepth?: number;
+  allowWholeSelection?: boolean;
   onClose: () => void;
   onConfirm: (
     locationIds: number[],
@@ -76,11 +78,15 @@ export function LocationPickerModal({
   selection,
   initialLocation,
   selectionMode = 'multiple',
+  maxDepth,
+  allowWholeSelection = true,
   onClose,
   onConfirm,
   onSelectionChange,
 }: LocationPickerModalProps) {
-  const [path, setPath] = useState<Location[]>(() => getInitialPath(initialLocation));
+  const [path, setPath] = useState<Location[]>(() =>
+    maxDepth == null ? getInitialPath(initialLocation) : [],
+  );
   const [confirmError, setConfirmError] = useState(false);
   const scheme = useColorScheme();
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
@@ -97,8 +103,13 @@ export function LocationPickerModal({
     let lastAction: LocationSelectionAction | undefined;
     for (const action of selection) {
       if (
-        action.pathIds.length <= pathIds.length &&
-        action.pathIds.every((id, index) => pathIds[index] === id)
+        (action.pathIds.length <= pathIds.length &&
+          action.pathIds.every((id, index) => pathIds[index] === id)) ||
+        (maxDepth === 2 &&
+          pathIds.length === 2 &&
+          action.pathIds.length === 1 &&
+          action.type === 'shahrestan' &&
+          action.locationId === pathIds[1])
       ) {
         lastAction = action;
       }
@@ -117,7 +128,11 @@ export function LocationPickerModal({
         action.pathIds.every((id, index) => pathIds[index] === id),
     );
     const selected = isPathSelected(pathIds);
-    if (type === 'shahr_roosta' || !hasDescendantAction) {
+    if (
+      type === 'shahr_roosta' ||
+      (maxDepth != null && pathIds.length >= maxDepth) ||
+      !hasDescendantAction
+    ) {
       return selected ? 'checked' : 'unchecked';
     }
 
@@ -164,6 +179,15 @@ export function LocationPickerModal({
     );
   };
 
+  const getSingleSelectedLocation = () =>
+    [...selection].reverse().find(
+      (action) =>
+        action.selected &&
+        action.locationId !== null &&
+        isPathSelected(action.pathIds) &&
+        (maxDepth == null || action.type === 'shahrestan'),
+    );
+
   const isCoveredByWholeAction = (item: LocationSelectionAction) => {
     let lastAncestorAction: LocationSelectionAction | undefined;
     for (const action of selection) {
@@ -206,6 +230,8 @@ export function LocationPickerModal({
       pathIds,
       type: location.type,
       locationId: location.id,
+      latitude: location.latitude ?? null,
+      longitude: location.longitude ?? null,
       selected:
         selectionMode === 'single'
           ? !exactSelection?.selected
@@ -215,14 +241,7 @@ export function LocationPickerModal({
 
   const getSelectedLocationIds = (): number[] | null => {
     if (selectionMode === 'single') {
-      const selectedLocation = [...selection]
-        .reverse()
-        .find(
-          (action) =>
-            action.selected &&
-            action.locationId !== null &&
-            isPathSelected(action.pathIds),
-        );
+      const selectedLocation = getSingleSelectedLocation();
       return selectedLocation?.locationId === null || !selectedLocation
         ? []
         : [selectedLocation.locationId];
@@ -272,7 +291,10 @@ export function LocationPickerModal({
   };
 
   const renderLocation = ({ item }: { item: Location }) => {
-    if (item.type === 'shahr_roosta') {
+    const isSelectable =
+      item.type === 'shahr_roosta' ||
+      (maxDepth != null && currentPathIds.length + 1 >= maxDepth);
+    if (isSelectable) {
       const pathIds = [...currentPathIds, item.id];
       const state = getNodeState(pathIds, item.type);
       return (
@@ -310,7 +332,7 @@ export function LocationPickerModal({
   };
 
   const handleClose = () => {
-    setPath(getInitialPath(initialLocation));
+    setPath(maxDepth == null ? getInitialPath(initialLocation) : []);
     setConfirmError(false);
     onClose();
   };
@@ -321,17 +343,11 @@ export function LocationPickerModal({
       setConfirmError(true);
       return;
     }
-    const selectedLocation =
-      selectionMode === 'single'
-        ? [...selection]
-            .reverse()
-            .find(
-              (action) =>
-                action.selected &&
-                action.locationId !== null &&
-                isPathSelected(action.pathIds),
-            )
-        : undefined;
+    const selectedLocation = selectionMode === 'single' ? getSingleSelectedLocation() : undefined;
+    if (maxDepth != null && selectionMode === 'single' && !selectedLocation) {
+      setConfirmError(true);
+      return;
+    }
     onConfirm(locationIds, selectedLocation);
     handleClose();
   };
@@ -401,7 +417,7 @@ export function LocationPickerModal({
               </ScrollView>
             ) : null}
           </View>
-          {selectionMode === 'multiple' || currentParent ? (
+          {allowWholeSelection && (selectionMode === 'multiple' || currentParent) ? (
             <Pressable
               accessibilityRole="checkbox"
               accessibilityLabel={strings.tabs.locationWhole(wholeOptionTitle)}
@@ -455,7 +471,9 @@ export function LocationPickerModal({
           )}
           {confirmError ? (
             <Text accessibilityRole="alert" style={[styles.errorMessage, { color: colors.error }]}>
-              {strings.tabs.locationSelectionError}
+              {maxDepth != null && selectionMode === 'single'
+                ? strings.tabs.locationCountyRequired
+                : strings.tabs.locationSelectionError}
             </Text>
           ) : null}
           <Pressable

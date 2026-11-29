@@ -5,6 +5,7 @@ export interface MapCoordinates {
 
 export interface NeshanMapProps {
   coordinate: MapCoordinates | null;
+  initialCenter?: MapCoordinates | null;
   editable?: boolean;
   onCoordinateSelect?: (coordinate: MapCoordinates) => void;
   onError?: () => void;
@@ -22,10 +23,12 @@ export function createNeshanMapHtml(
   apiKey: string,
   coordinate: MapCoordinates | null,
   editable = false,
+  initialCenter: MapCoordinates | null = null,
 ): string {
   const safeApiKey = JSON.stringify(apiKey).replace(/</g, '\\u003c');
-  const center = coordinate
-    ? JSON.stringify([coordinate.longitude, coordinate.latitude])
+  const centerCoordinate = coordinate ?? initialCenter;
+  const center = centerCoordinate
+    ? JSON.stringify([centerCoordinate.longitude, centerCoordinate.latitude])
     : JSON.stringify([51.389, 35.6892]);
   const zoom = coordinate ? 15 : 12;
 
