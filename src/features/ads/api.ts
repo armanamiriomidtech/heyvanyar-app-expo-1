@@ -196,6 +196,14 @@ const adDetailsSchema = z
   .object({
     id: z.number().int(),
     creatorId: z.union([z.number().int(), z.string()]).nullable().optional(),
+    user: z
+      .object({
+        id: z.union([z.number().int(), z.string()]).nullable().optional(),
+        mobile: z.string().nullable().optional(),
+      })
+      .passthrough()
+      .nullable()
+      .optional(),
     shortLink: z.string().min(1),
     title: z.string().min(1),
     price: z.string().regex(/^\d+(?:\.\d+)?$/),

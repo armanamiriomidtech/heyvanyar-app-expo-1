@@ -170,11 +170,9 @@ export default function AdStageThreeScreen() {
         await createAd(request);
       }
 
+      await queryClient.invalidateQueries({ queryKey: ['my-ads'] });
       if (shortLink) {
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: ['my-ads'] }),
-          queryClient.invalidateQueries({ queryKey: ['my-ad', shortLink] }),
-        ]);
+        await queryClient.invalidateQueries({ queryKey: ['my-ad', shortLink] });
       }
 
       try {
@@ -194,11 +192,7 @@ export default function AdStageThreeScreen() {
         Alert.alert(strings.tabs.adPublishCleanupError);
       }
 
-      router.replace(
-        shortLink
-          ? { pathname: '/my-ads/[shortLink]', params: { shortLink } }
-          : '/(tabs)/profile',
-      );
+      router.replace('/my-ads');
     } catch (error) {
       if (error instanceof HttpError && error.status === 401) {
         router.replace({

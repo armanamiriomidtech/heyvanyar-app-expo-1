@@ -16,6 +16,7 @@ import { AppText as Text } from '@/components/app-text';
 import { strings } from '@/constants/strings';
 import { Colors, Spacing } from '@/constants/theme';
 import { deleteMyAd, getAdDetails, getAdViewStats } from '@/features/ads/api';
+import { getAdStatusDisplay } from '@/features/ads/status';
 import MyAdPreviewScreen from '@/features/ads/MyAdPreview';
 import { getAuthErrorMessage } from '@/features/auth/api';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -42,6 +43,7 @@ export default function MyAdManagementScreen() {
   });
   const adId = adQuery.data?.id;
   const isDeleted = adQuery.data?.status === 'deleted';
+  const adStatus = getAdStatusDisplay(adQuery.data?.status);
   const viewStatsQuery = useQuery({
     queryKey: ['ad-view-stats', adId],
     queryFn: () => {
@@ -121,11 +123,17 @@ export default function MyAdManagementScreen() {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={styles.header}>
+      <View style={[styles.header, { borderBottomColor: colors.border }]}>
         <BackToMyAdsButton colors={colors} />
         <Text style={[styles.title, { color: colors.text }]}>{strings.tabs.adManagementTitle}</Text>
       </View>
       <ScrollView contentContainerStyle={styles.content}>
+        <View style={[styles.adHeading, { backgroundColor: colors.backgroundElement }]}>
+          <Text style={[styles.adTitle, { color: colors.text }]}>{adQuery.data.title}</Text>
+          {adStatus ? (
+            <Text style={[styles.adStatus, { color: adStatus.color }]}>{adStatus.label}</Text>
+          ) : null}
+        </View>
         {isDeleted ? null : (
           <View style={[styles.chartCard, { backgroundColor: colors.backgroundElement }]}>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>
@@ -239,7 +247,7 @@ export default function MyAdManagementScreen() {
         ) : null}
       </ScrollView>
       <Modal
-        animationType="slide"
+        animationType="fade"
         onRequestClose={() => {
           if (!isDeleting) setShowDeleteConfirmation(false);
         }}
@@ -390,6 +398,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row-reverse',
     justifyContent: 'flex-start',
+    borderBottomWidth: StyleSheet.hairlineWidth,
     minHeight: 56,
     paddingHorizontal: Spacing.three,
   },
@@ -397,6 +406,9 @@ const styles = StyleSheet.create({
   deletedNotice: { fontSize: 15, fontWeight: '500', textAlign: 'right' },
   backButton: { alignItems: 'center', height: 44, justifyContent: 'center', width: 44 },
   content: { flexGrow: 1, gap: Spacing.four, padding: Spacing.four },
+  adHeading: { borderRadius: 14, gap: Spacing.one, padding: Spacing.three },
+  adTitle: { fontSize: 16, fontWeight: '500', textAlign: 'right' },
+  adStatus: { fontSize: 12, fontWeight: '400', textAlign: 'right' },
   chartCard: { borderRadius: 14, gap: Spacing.two, padding: Spacing.three },
   sectionTitle: { fontSize: 14, fontWeight: '700', textAlign: 'right' },
   totalViews: { fontSize: 14, fontWeight: '700', textAlign: 'right' },

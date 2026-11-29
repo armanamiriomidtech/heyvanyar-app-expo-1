@@ -10,6 +10,7 @@ import { strings } from '@/constants/strings';
 import { Colors, Spacing } from '@/constants/theme';
 import { getMyAds, type MyAd } from '@/features/ads/api';
 import { formatPersianRelativeTime } from '@/features/ads/relativeTime';
+import { getAdStatusDisplay } from '@/features/ads/status';
 import { getAuthErrorMessage } from '@/features/auth/api';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
@@ -60,7 +61,7 @@ export default function MyAdsScreen() {
           )
         }
         ListHeaderComponent={
-          <View style={styles.header}>
+          <View style={[styles.header, { borderBottomColor: colors.border }]}>
             <Pressable
               accessibilityLabel={strings.common.back}
               accessibilityRole="button"
@@ -152,32 +153,17 @@ function MyAdRow({
   );
 }
 
-function getAdStatusDisplay(status: MyAd['status']): { label: string; color: string } | null {
-  switch (status) {
-    case 'created':
-    case 'updated':
-      return { label: strings.tabs.myAdStatusPending, color: '#B77900' };
-    case 'deleted':
-      return { label: strings.tabs.myAdStatusInactive, color: Colors.light.error };
-    case 'expired':
-      return { label: strings.tabs.myAdStatusExpired, color: Colors.light.error };
-    case 'reported':
-      return { label: strings.tabs.myAdStatusReported, color: Colors.light.error };
-    case 'published':
-      return { label: strings.tabs.myAdStatusPublished, color: Colors.light.success };
-    default:
-      return null;
-  }
-}
-
 const styles = StyleSheet.create({
   container: { flex: 1 },
   listContent: { flexGrow: 1, paddingHorizontal: Spacing.four, paddingBottom: Spacing.four },
   header: {
     alignItems: 'center',
+    borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row-reverse',
     minHeight: 56,
     gap: Spacing.two,
+    marginHorizontal: -Spacing.four,
+    paddingHorizontal: Spacing.four,
   },
   title: { fontSize: 16, fontWeight: '500', textAlign: 'right' },
   backButton: { alignItems: 'center', height: 44, justifyContent: 'center', },

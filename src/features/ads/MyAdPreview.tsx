@@ -1,13 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEvent } from 'expo';
+import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
+import * as Linking from 'expo-linking';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useVideoPlayer, VideoView } from 'expo-video';
-import { useEffect, useState } from 'react';
+import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -67,7 +71,13 @@ export default function MyAdPreviewScreen({
   });
   const [viewTrackingError, setViewTrackingError] = useState('');
   const [mapError, setMapError] = useState('');
-  const [selectedMedia, setSelectedMedia] = useState<MediaSlide | null>(null);
+  const [isMapFullscreenVisible, setIsMapFullscreenVisible] = useState(false);
+  const [isNavigationOptionsVisible, setIsNavigationOptionsVisible] = useState(false);
+  const [navigationError, setNavigationError] = useState('');
+  const [isContactModalVisible, setIsContactModalVisible] = useState(false);
+  const [isPhoneCopied, setIsPhoneCopied] = useState(false);
+  const [contactError, setContactError] = useState('');
+  const [selectedMediaIndex, setSelectedMediaIndex] = useState<number | null>(null);
   const [loginPrompt, setLoginPrompt] = useState<'bookmark' | 'report' | null>(null);
   const [bookmarkError, setBookmarkError] = useState('');
   const adId = adQuery.data?.id;
@@ -93,7 +103,7 @@ export default function MyAdPreviewScreen({
   });
 
   const openChat = () => {
-    if (!shortLink) return;
+    if (!shortLink || isContactActionsDisabled) return;
     if (authStatus === 'authenticated') {
       router.push({
         pathname: '/chat/new/[shortLink]',
@@ -201,14 +211,17 @@ export default function MyAdPreviewScreen({
   }
 
   const ad = adQuery.data;
+  const adOwnerId = ad.user?.id ?? ad.creatorId;
   const isAdOwner =
-    ad.creatorId != null &&
+    adOwnerId != null &&
     currentUserQuery.data != null &&
-    String(ad.creatorId) === String(currentUserQuery.data.id);
+    String(adOwnerId) === String(currentUserQuery.data.id);
   const isContactActionsDisabled =
     isAdOwner ||
     (authStatus === 'authenticated' &&
       (currentUserQuery.isPending || currentUserQuery.isError));
+  const contactPhone = ad.showMobile === false ? null : ad.user?.mobile?.trim() || null;
+  const isCallActionDisabled = isContactActionsDisabled || contactPhone == null;
   const listAd = mediaQuery.data?.find((item) => item.shortLink === shortLink);
   const slides = getMediaSlides(ad, listAd);
   const price = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 2 }).format(
@@ -222,6 +235,88 @@ export default function MyAdPreviewScreen({
     typeof ad.latitude === 'number' && typeof ad.longitude === 'number'
       ? { latitude: ad.latitude, longitude: ad.longitude }
       : null;
+
+  const openContactModal = () => {
+    if (isCallActionDisabled) return;
+    setContactError('');
+    setIsPhoneCopied(false);
+    setIsContactModalVisible(true);
+  };
+
+  const callAdOwner = async () => {
+    if (!contactPhone) return;
+    setContactError('');
+    try {
+      await Linking.openURL(`tel:${contactPhone}`);
+      setIsContactModalVisible(false);
+    } catch (error) {
+      setContactError(getAuthErrorMessage(error, strings.tabs.adContactCallError));
+    }
+  };
+
+  const copyContactPhone = async () => {
+    if (!contactPhone) return;
+    setContactError('');
+    try {
+      await Clipboard.setStringAsync(contactPhone, {
+        android: { isSensitive: true },
+      });
+      setIsPhoneCopied(true);
+    } catch (error) {
+      setContactError(getAuthErrorMessage(error, strings.tabs.adContactCopyError));
+    }
+  };
+  const navigationDestination = coordinate
+    ? encodeURIComponent(`${coordinate.latitude},${coordinate.longitude}`)
+    : '';
+  const navigationOptions = coordinate
+    ? [
+        {
+          key: 'google-maps',
+          label: strings.tabs.adNavigationGoogleMaps,
+          icon: { ios: 'map.fill', android: 'map', web: 'map' } as const,
+          url: `https://www.google.com/maps/dir/?api=1&destination=${navigationDestination}`,
+        },
+        {
+          key: 'waze',
+          label: strings.tabs.adNavigationWaze,
+          icon: { ios: 'car.fill', android: 'directions_car', web: 'directions_car' } as const,
+          url: `https://waze.com/ul?ll=${navigationDestination}&navigate=yes`,
+        },
+        ...(Platform.OS === 'ios'
+          ? [
+              {
+                key: 'apple-maps',
+                label: strings.tabs.adNavigationAppleMaps,
+                icon: { ios: 'map', android: 'map', web: 'map' } as const,
+                url: `https://maps.apple.com/?daddr=${navigationDestination}&dirflg=d`,
+              },
+            ]
+          : []),
+        ...(Platform.OS === 'android'
+          ? [
+              {
+                key: 'other-maps',
+                label: strings.tabs.adNavigationOtherMaps,
+                icon: { ios: 'location', android: 'location_on', web: 'location_on' } as const,
+                url: `geo:${coordinate.latitude},${coordinate.longitude}?q=${coordinate.latitude},${coordinate.longitude}`,
+              },
+            ]
+          : []),
+      ]
+    : [];
+
+  const openNavigationOption = async (url: string) => {
+    setNavigationError('');
+    try {
+      await Linking.openURL(url);
+      setIsNavigationOptionsVisible(false);
+    } catch (error) {
+      setNavigationError(
+        getAuthErrorMessage(error, strings.tabs.adNavigationOpenError),
+      );
+    }
+  };
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
@@ -290,11 +385,11 @@ export default function MyAdPreviewScreen({
               initialNumToRender={2}
               keyExtractor={(item) => item.key}
               pagingEnabled
-              renderItem={({ item }) => (
+              renderItem={({ item, index }) => (
                 <Pressable
                   accessibilityLabel={strings.tabs.adMediaViewerOpen}
                   accessibilityRole="button"
-                  onPress={() => setSelectedMedia(item)}
+                  onPress={() => setSelectedMediaIndex(index)}
                   style={[styles.slide, { height: mediaHeight, width }]}>
                   {item.type === 'video' ? (
                     <AdVideoSlide height={mediaHeight} uri={item.uri} />
@@ -393,17 +488,23 @@ export default function MyAdPreviewScreen({
           <Text style={[styles.description, { color: colors.text }]}>{ad.description}</Text>
           <View style={styles.mapSection}>
             {coordinate ? (
-              <>
-                <NeshanMap
-                  backgroundColor={colors.backgroundElement}
-                  coordinate={coordinate}
-                  editable={false}
-                  errorColor={colors.error}
-                  height={220}
-                  onError={() => setMapError(strings.tabs.neshanMapLoadError)}
-                  textColor={colors.text}
-                />
-              </>
+              <Pressable
+                accessibilityLabel={strings.tabs.adMapExpand}
+                accessibilityRole="button"
+                onPress={() => setIsMapFullscreenVisible(true)}
+                style={styles.mapPreviewTouchable}>
+                <View pointerEvents="none">
+                  <NeshanMap
+                    backgroundColor={colors.backgroundElement}
+                    coordinate={coordinate}
+                    editable={false}
+                    errorColor={colors.error}
+                    height={220}
+                    onError={() => setMapError(strings.tabs.neshanMapLoadError)}
+                    textColor={colors.text}
+                  />
+                </View>
+              </Pressable>
             ) : (
               <Text style={[styles.mapCoordinates, { color: colors.textSecondary }]}>
                 {strings.tabs.adCoordinatesUnavailable}
@@ -451,61 +552,290 @@ export default function MyAdPreviewScreen({
       ) : null}
       {showDisabledContactActions ? (
         <View style={[styles.contactActions, { backgroundColor: colors.background }]}>
-          <Pressable
-            accessibilityLabel={strings.tabs.chatAction}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: isContactActionsDisabled }}
-            disabled={isContactActionsDisabled}
-            onPress={openChat}
-            style={({ pressed }) => [
-              styles.contactButton,
-              {
-                backgroundColor: isContactActionsDisabled
-                  ? colors.backgroundElement
-                  : colors.primary,
-              },
-              pressed && !isContactActionsDisabled ? styles.pressed : null,
-            ]}>
-            <SymbolView
-              name={{ ios: 'bubble.left.fill', android: 'chat', web: 'chat' }}
-              size={20}
-              tintColor={isContactActionsDisabled ? colors.textSecondary : colors.onPrimary}
-            />
-            <Text
-              style={[
-                styles.contactButtonText,
+          <View style={styles.contactButtonsRow}>
+            <Pressable
+              accessibilityLabel={strings.tabs.chatAction}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: isContactActionsDisabled }}
+              disabled={isContactActionsDisabled}
+              onPress={openChat}
+              style={({ pressed }) => [
+                styles.contactButton,
                 {
-                  color: isContactActionsDisabled
-                    ? colors.textSecondary
-                    : colors.onPrimary,
+                  backgroundColor: isContactActionsDisabled
+                    ? colors.backgroundElement
+                    : colors.primary,
                 },
+                pressed && !isContactActionsDisabled ? styles.pressed : null,
               ]}>
-              {strings.tabs.chatAction}
-            </Text>
-          </Pressable>
-          <Pressable
-            accessibilityLabel={strings.tabs.callAction}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: true }}
-            disabled
-            style={[styles.contactButton, { backgroundColor: colors.backgroundElement }]}>
-            <SymbolView
-              name={{ ios: 'phone.fill', android: 'call', web: 'call' }}
-              size={20}
-              tintColor={colors.textSecondary}
-            />
-            <Text style={[styles.contactButtonText, { color: colors.textSecondary }]}>
-              {strings.tabs.callAction}
-            </Text>
-          </Pressable>
+              <SymbolView
+                name={{ ios: 'bubble.left.fill', android: 'chat', web: 'chat' }}
+                size={20}
+                tintColor={isContactActionsDisabled ? colors.textSecondary : colors.onPrimary}
+              />
+              <Text
+                style={[
+                  styles.contactButtonText,
+                  {
+                    color: isContactActionsDisabled
+                      ? colors.textSecondary
+                      : colors.onPrimary,
+                  },
+                ]}>
+                {strings.tabs.chatAction}
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityLabel={strings.tabs.callAction}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: isCallActionDisabled }}
+              disabled={isCallActionDisabled}
+              onPress={openContactModal}
+              style={({ pressed }) => [
+                styles.contactButton,
+                {
+                  backgroundColor: isCallActionDisabled
+                    ? colors.backgroundElement
+                    : colors.primary,
+                },
+                pressed && !isCallActionDisabled ? styles.pressed : null,
+              ]}>
+              <SymbolView
+                name={{ ios: 'phone.fill', android: 'call', web: 'call' }}
+                size={20}
+                tintColor={isCallActionDisabled ? colors.textSecondary : colors.onPrimary}
+              />
+              <Text
+                style={[
+                  styles.contactButtonText,
+                  { color: isCallActionDisabled ? colors.textSecondary : colors.onPrimary },
+                ]}>
+                {strings.tabs.callAction}
+              </Text>
+            </Pressable>
+          </View>
         </View>
       ) : null}
+      <Modal
+        animationType="fade"
+        onRequestClose={() => setIsContactModalVisible(false)}
+        statusBarTranslucent
+        transparent
+        visible={isContactModalVisible}>
+        <View style={styles.contactModalOverlay}>
+          <Pressable
+            accessibilityLabel={strings.tabs.adContactClose}
+            accessibilityRole="button"
+            onPress={() => setIsContactModalVisible(false)}
+            style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay, opacity: 0.45 }]}
+          />
+          <SafeAreaView
+            edges={['bottom']}
+            style={[styles.contactSheet, { backgroundColor: colors.background }]}>
+            <View style={styles.contactSheetHeader}>
+              <Text style={[styles.contactSheetTitle, { color: colors.text }]}>
+                {strings.tabs.adContactTitle}
+              </Text>
+              <Pressable
+                accessibilityLabel={strings.tabs.adContactClose}
+                accessibilityRole="button"
+                onPress={() => setIsContactModalVisible(false)}
+                style={({ pressed }) => [
+                  styles.navigationCloseButton,
+                  pressed ? styles.pressed : null,
+                ]}>
+                <SymbolView
+                  name={{ ios: 'xmark', android: 'close', web: 'close' }}
+                  size={20}
+                  tintColor={colors.textSecondary}
+                />
+              </Pressable>
+            </View>
+            <View style={[styles.contactPhoneRow, { backgroundColor: colors.backgroundElement }]}>
+              <Text selectable style={[styles.contactPhone, { color: colors.text }]}>
+                {contactPhone}
+              </Text>
+              <Pressable
+                accessibilityLabel={
+                  isPhoneCopied ? strings.tabs.adContactPhoneCopied : strings.tabs.adContactCopyPhone
+                }
+                accessibilityRole="button"
+                onPress={() => void copyContactPhone()}
+                style={({ pressed }) => [
+                  styles.contactCopyButton,
+                  pressed ? styles.pressed : null,
+                ]}>
+                <SymbolView
+                  name={{
+                    ios: isPhoneCopied ? 'checkmark' : 'doc.on.doc',
+                    android: isPhoneCopied ? 'check' : 'content_copy',
+                    web: isPhoneCopied ? 'check' : 'content_copy',
+                  }}
+                  size={20}
+                  tintColor={isPhoneCopied ? colors.primary : colors.textSecondary}
+                />
+              </Pressable>
+            </View>
+            {contactError ? (
+              <Text accessibilityRole="alert" style={[styles.contactError, { color: colors.error }]}>
+                {contactError}
+              </Text>
+            ) : null}
+            <Pressable
+              accessibilityLabel={strings.tabs.adContactCallPhone}
+              accessibilityRole="button"
+              onPress={() => void callAdOwner()}
+              style={({ pressed }) => [
+                styles.contactCallAction,
+                { backgroundColor: colors.primary },
+                pressed ? styles.pressed : null,
+              ]}>
+              <SymbolView
+                name={{ ios: 'phone.fill', android: 'call', web: 'call' }}
+                size={20}
+                tintColor={colors.onPrimary}
+              />
+              <Text style={[styles.contactButtonText, { color: colors.onPrimary }]}>
+                {strings.tabs.callAction}
+              </Text>
+            </Pressable>
+          </SafeAreaView>
+        </View>
+      </Modal>
       <FullscreenMediaModal
         height={height}
-        media={selectedMedia}
-        onClose={() => setSelectedMedia(null)}
+        initialIndex={selectedMediaIndex}
+        media={slides}
+        onClose={() => setSelectedMediaIndex(null)}
         width={width}
       />
+      {coordinate ? (
+        <Modal
+          animationType="fade"
+          onRequestClose={() => setIsMapFullscreenVisible(false)}
+          statusBarTranslucent
+          visible={isMapFullscreenVisible}>
+          <View style={[styles.fullscreenMap, { backgroundColor: colors.background }]}>
+            <View style={StyleSheet.absoluteFill}>
+              <NeshanMap
+                backgroundColor={colors.backgroundElement}
+                coordinate={coordinate}
+                editable={false}
+                errorColor={colors.error}
+                height={height}
+                onError={() => setMapError(strings.tabs.neshanMapLoadError)}
+                textColor={colors.text}
+              />
+            </View>
+            <SafeAreaView
+              edges={['top', 'bottom']}
+              pointerEvents="box-none"
+              style={styles.fullscreenMapControls}>
+              <Pressable
+                accessibilityLabel={strings.tabs.adMapClose}
+                accessibilityRole="button"
+                onPress={() => setIsMapFullscreenVisible(false)}
+                style={({ pressed }) => [
+                  styles.mapCloseButton,
+                  { backgroundColor: colors.background },
+                  pressed ? styles.pressed : null,
+                ]}>
+                <SymbolView
+                  name={{ ios: 'xmark', android: 'close', web: 'close' }}
+                  size={20}
+                  tintColor={colors.text}
+                />
+              </Pressable>
+              {showDisabledContactActions ? (
+                <Pressable
+                  accessibilityLabel={strings.tabs.adNavigationAction}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setNavigationError('');
+                    setIsNavigationOptionsVisible(true);
+                  }}
+                  style={({ pressed }) => [
+                    styles.navigationButton,
+                    { backgroundColor: colors.background },
+                    pressed ? styles.pressed : null,
+                  ]}>
+                  <SymbolView
+                    name={{ ios: 'location.north.circle', android: 'explore', web: 'explore' }}
+                    size={20}
+                    tintColor={colors.primary}
+                  />
+                  <Text style={[styles.contactButtonText, { color: colors.text }]}>
+                    {strings.tabs.adNavigationAction}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </SafeAreaView>
+          </View>
+        </Modal>
+      ) : null}
+      <Modal
+        animationType="fade"
+        onRequestClose={() => setIsNavigationOptionsVisible(false)}
+        statusBarTranslucent
+        transparent
+        visible={isNavigationOptionsVisible}>
+        <View style={styles.navigationModalOverlay}>
+          <Pressable
+            accessibilityElementsHidden
+            onPress={() => setIsNavigationOptionsVisible(false)}
+            style={StyleSheet.absoluteFill}
+          />
+          <SafeAreaView
+            edges={['bottom']}
+            style={[styles.navigationSheet, { backgroundColor: colors.background }]}>
+            <View style={styles.navigationSheetHeader}>
+              <Text style={[styles.navigationSheetTitle, { color: colors.text }]}>
+                {strings.tabs.adNavigationTitle}
+              </Text>
+              <Pressable
+                accessibilityLabel={strings.tabs.adNavigationClose}
+                accessibilityRole="button"
+                onPress={() => setIsNavigationOptionsVisible(false)}
+                style={({ pressed }) => [
+                  styles.navigationCloseButton,
+                  pressed ? styles.pressed : null,
+                ]}>
+                <SymbolView
+                  name={{ ios: 'xmark', android: 'close', web: 'close' }}
+                  size={20}
+                  tintColor={colors.textSecondary}
+                />
+              </Pressable>
+            </View>
+            {navigationError ? (
+              <Text accessibilityRole="alert" style={[styles.navigationError, { color: colors.error }]}>
+                {navigationError}
+              </Text>
+            ) : null}
+            {navigationOptions.map((option) => (
+              <Pressable
+                accessibilityLabel={option.label}
+                accessibilityRole="button"
+                key={option.key}
+                onPress={() => void openNavigationOption(option.url)}
+                style={({ pressed }) => [
+                  styles.navigationOption,
+                  { backgroundColor: colors.backgroundElement },
+                  pressed ? styles.pressed : null,
+                ]}>
+                <SymbolView
+                  name={option.icon}
+                  size={20}
+                  tintColor={colors.primary}
+                />
+                <Text style={[styles.navigationOptionText, { color: colors.text }]}>
+                  {option.label}
+                </Text>
+              </Pressable>
+            ))}
+          </SafeAreaView>
+        </View>
+      </Modal>
       {showDisabledContactActions && loginPrompt ? (
         <LoginRequiredModal
           actionLabel={
@@ -552,43 +882,88 @@ function AdVideoSlide({ height, uri }: { height: number; uri: string }) {
 
 function FullscreenMediaModal({
   height,
+  initialIndex,
   media,
   onClose,
   width,
 }: {
   height: number;
-  media: MediaSlide | null;
+  initialIndex: number | null;
+  media: MediaSlide[];
   onClose: () => void;
   width: number;
 }) {
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const listRef = useRef<FlatList<MediaSlide>>(null);
+  const handleShow = () => {
+    if (initialIndex === null || media.length === 0) return;
+    setCurrentIndex(initialIndex);
+    listRef.current?.scrollToIndex({ index: initialIndex, animated: false });
+  };
+
   return (
     <Modal
       animationType="fade"
       onRequestClose={onClose}
+      onShow={handleShow}
       statusBarTranslucent
       transparent
-      visible={media !== null}>
-      <View style={styles.viewer}>
-        <Pressable
-          accessibilityLabel={strings.tabs.adMediaViewerClose}
-          accessibilityRole="button"
-          onPress={onClose}
-          style={styles.viewerDismissArea}
-        />
-        <View style={[styles.viewerMedia, { height: height * 0.84, width }]}>
-          {media?.type === 'image' ? (
-            <Image contentFit="contain" source={{ uri: media.uri }} style={styles.viewerImage} />
-          ) : media?.type === 'video' ? (
-            <FullscreenAdVideo height={height * 0.84} uri={media.uri} width={width} />
-          ) : null}
+      visible={initialIndex !== null}>
+      <SafeAreaView edges={['top', 'bottom']} style={styles.viewer}>
+        <View style={styles.viewerHeader}>
+          <Text style={styles.viewerPageCount}>
+            {`${(currentIndex + 1).toLocaleString('fa-IR')} از ${media.length.toLocaleString('fa-IR')}`}
+          </Text>
+          <Pressable
+            accessibilityLabel={strings.tabs.adMediaViewerClose}
+            accessibilityRole="button"
+            onPress={onClose}
+            style={styles.viewerCloseButton}>
+            <SymbolView
+              name={{ ios: 'xmark', android: 'close', web: 'close' }}
+              size={22}
+              tintColor="#FFFFFF"
+            />
+          </Pressable>
         </View>
-        <Pressable
-          accessibilityLabel={strings.tabs.adMediaViewerClose}
-          accessibilityRole="button"
-          onPress={onClose}
-          style={styles.viewerDismissArea}
+        <FlatList
+          data={media}
+          ref={listRef}
+          getItemLayout={(_, index) => ({
+            length: width,
+            offset: width * index,
+            index,
+          })}
+          horizontal
+          initialNumToRender={1}
+          initialScrollIndex={media.length > 0 ? initialIndex ?? 0 : undefined}
+          inverted
+          keyExtractor={(item) => item.key}
+          onMomentumScrollEnd={({ nativeEvent }) => {
+            const visibleIndex = Math.min(
+              media.length - 1,
+              Math.round(Math.abs(nativeEvent.contentOffset.x) / width),
+            );
+            setCurrentIndex(Math.max(0, visibleIndex));
+          }}
+          pagingEnabled
+          renderItem={({ item }) => (
+            <View style={[styles.viewerSlide, { height: height * 0.84, width }]}>
+              {item.type === 'image' ? (
+                <Image
+                  contentFit="contain"
+                  source={{ uri: item.uri }}
+                  style={styles.viewerImage}
+                />
+              ) : (
+                <FullscreenAdVideo height={height * 0.84} uri={item.uri} width={width} />
+              )}
+            </View>
+          )}
+          showsHorizontalScrollIndicator={false}
+          style={styles.viewerCarousel}
         />
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 }
@@ -603,17 +978,139 @@ function FullscreenAdVideo({
   width: number;
 }) {
   const player = useVideoPlayer(uri, (videoPlayer) => {
+    videoPlayer.timeUpdateEventInterval = 0.25;
     videoPlayer.play();
   });
+  const { isPlaying } = useEvent(player, 'playingChange', {
+    isPlaying: player.playing,
+  });
+  const { currentTime } = useEvent(player, 'timeUpdate', {
+    currentTime: player.currentTime,
+    currentLiveTimestamp: null,
+    currentOffsetFromLive: null,
+    bufferedPosition: player.bufferedPosition,
+  });
+  const [isMuted, setIsMuted] = useState(player.muted);
+  const [progressWidth, setProgressWidth] = useState(0);
+  const duration = Number.isFinite(player.duration) ? player.duration : 0;
+  const playbackTime = Number.isFinite(currentTime) ? currentTime : 0;
+  const progress = duration > 0 ? Math.min(playbackTime / duration, 1) : 0;
+
+  useEffect(() => {
+    setVideoPlayerMuted(player, isMuted);
+  }, [isMuted, player]);
+
+  const formatTime = (seconds: number) => {
+    const wholeSeconds = Math.max(0, Math.floor(seconds));
+    const minutes = Math.floor(wholeSeconds / 60).toLocaleString('fa-IR');
+    const remainingSeconds = (wholeSeconds % 60).toLocaleString('fa-IR', {
+      minimumIntegerDigits: 2,
+      useGrouping: false,
+    });
+    return `${minutes}:${remainingSeconds}`;
+  };
 
   return (
-    <VideoView
-      contentFit="contain"
-      nativeControls
-      player={player}
-      style={{ height, width }}
-    />
+    <View style={{ height, width }}>
+      <VideoView
+        contentFit="contain"
+        nativeControls={false}
+        player={player}
+        surfaceType={Platform.OS === 'android' ? 'textureView' : undefined}
+        style={{ height, width }}
+      />
+      <View style={styles.videoControls}>
+        <View style={styles.videoControlsRow}>
+          <Pressable
+            accessibilityLabel={strings.tabs.adVideoMute}
+            accessibilityRole="button"
+            onPress={() => setIsMuted((muted) => !muted)}
+            style={styles.videoControlButton}>
+            <SymbolView
+              name={{
+                ios: isMuted ? 'speaker.slash.fill' : 'speaker.wave.2.fill',
+                android: isMuted ? 'volume_off' : 'volume_up',
+                web: isMuted ? 'volume_off' : 'volume_up',
+              }}
+              size={24}
+              tintColor="#FFFFFF"
+            />
+          </Pressable>
+          <Pressable
+            accessibilityLabel={strings.tabs.adVideoSeekForward}
+            accessibilityRole="button"
+            onPress={() => player.seekBy(10)}
+            style={styles.videoControlButton}>
+            <SymbolView
+              name={{ ios: 'goforward.10', android: 'forward_10', web: 'forward_10' }}
+              size={28}
+              tintColor="#FFFFFF"
+            />
+          </Pressable>
+          <Pressable
+            accessibilityLabel={isPlaying ? strings.tabs.adVideoPause : strings.tabs.adVideoPlay}
+            accessibilityRole="button"
+            onPress={() => (isPlaying ? player.pause() : player.play())}
+            style={[styles.videoControlButton, styles.videoMainControlButton]}>
+            <SymbolView
+              name={{
+                ios: isPlaying ? 'pause.fill' : 'play.fill',
+                android: isPlaying ? 'pause' : 'play_arrow',
+                web: isPlaying ? 'pause' : 'play_arrow',
+              }}
+              size={30}
+              tintColor="#FFFFFF"
+            />
+          </Pressable>
+          <Pressable
+            accessibilityLabel={strings.tabs.adVideoSeekBackward}
+            accessibilityRole="button"
+            onPress={() => player.seekBy(-10)}
+            style={styles.videoControlButton}>
+            <SymbolView
+              name={{ ios: 'gobackward.10', android: 'replay_10', web: 'replay_10' }}
+              size={28}
+              tintColor="#FFFFFF"
+            />
+          </Pressable>
+        </View>
+        <View style={styles.videoTimeline}>
+          <Text style={styles.videoTime}>{formatTime(playbackTime)}</Text>
+          <Pressable
+            accessibilityLabel={strings.tabs.adVideoSeek}
+            accessibilityRole="adjustable"
+            accessibilityValue={{
+              min: 0,
+              max: duration,
+              now: playbackTime,
+            }}
+            onLayout={({ nativeEvent }) => setProgressWidth(nativeEvent.layout.width)}
+            onPress={({ nativeEvent }) => {
+              if (duration > 0 && progressWidth > 0) {
+                const targetTime =
+                  duration * Math.max(0, Math.min(nativeEvent.locationX / progressWidth, 1));
+                player.seekBy(targetTime - playbackTime);
+              }
+            }}
+            style={styles.videoProgressTouchArea}>
+            <View style={styles.videoProgressTrack}>
+              <View
+                style={[
+                  styles.videoProgressFill,
+                  { width: `${progress * 100}%` },
+                ]}
+              />
+            </View>
+          </Pressable>
+          <Text style={styles.videoTime}>{formatTime(duration)}</Text>
+        </View>
+      </View>
+    </View>
   );
+}
+
+function setVideoPlayerMuted(player: VideoPlayer, muted: boolean) {
+  player.muted = muted;
 }
 
 function AdDetailRow({
@@ -798,18 +1295,91 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   viewer: {
-    alignItems: 'center',
     backgroundColor: 'rgba(0, 0, 0, 0.94)',
     flex: 1,
+  },
+  viewerHeader: {
+    alignItems: 'center',
+    height: 48,
+    justifyContent: 'center',
+    position: 'relative',
+    width: '100%',
+  },
+  viewerPageCount: { color: '#FFFFFF', fontSize: 14, fontWeight: '500' },
+  viewerCloseButton: {
+    alignItems: 'center',
+    height: 44,
+    justifyContent: 'center',
+    position: 'absolute',
+    right: Spacing.three,
+    width: 44,
+  },
+  viewerCarousel: { flex: 1, width: '100%' },
+  viewerSlide: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.94)',
     justifyContent: 'center',
   },
-  viewerDismissArea: { flex: 1, width: '100%' },
-  viewerMedia: { alignItems: 'center', justifyContent: 'center' },
   viewerImage: { height: '100%', width: '100%' },
+  videoControls: {
+    backgroundColor: 'rgba(0, 0, 0, 0.64)',
+    borderRadius: 12,
+    bottom: Spacing.two,
+    left: Spacing.two,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.one,
+    position: 'absolute',
+    right: Spacing.two,
+  },
+  videoControlsRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+  },
+  videoControlButton: {
+    alignItems: 'center',
+    height: 44,
+    justifyContent: 'center',
+    width: 48,
+  },
+  videoMainControlButton: {
+    height: 52,
+    width: 56,
+  },
+  videoTimeline: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: Spacing.one,
+  },
+  videoTime: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    minWidth: 34,
+    textAlign: 'center',
+  },
+  videoProgressTrack: {
+    backgroundColor: 'rgba(255, 255, 255, 0.42)',
+    borderRadius: 2,
+    flex: 1,
+    height: 4,
+    justifyContent: 'center',
+  },
+  videoProgressTouchArea: {
+    alignItems: 'stretch',
+    flex: 1,
+    height: 28,
+    justifyContent: 'center',
+  },
+  videoProgressFill: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 2,
+    height: '100%',
+  },
   mediaPlaceholder: { alignItems: 'center', justifyContent: 'center' },
   placeholderText: { fontSize: 14, textAlign: 'center' },
   details: { gap: Spacing.two, padding: Spacing.three },
   mapSection: { gap: Spacing.two, marginTop: Spacing.two },
+  mapPreviewTouchable: { borderRadius: 12, overflow: 'hidden' },
   mapCoordinates: { fontSize: 12, textAlign: 'right' },
   reportButton: {
     alignItems: 'center',
@@ -843,9 +1413,14 @@ const styles = StyleSheet.create({
   contactActions: {
     borderTopColor: Colors.light.border,
     borderTopWidth: StyleSheet.hairlineWidth,
+    gap: Spacing.two,
+    paddingBottom: Spacing.three,
+    paddingHorizontal: Spacing.three,
+    paddingTop: Spacing.three,
+  },
+  contactButtonsRow: {
     flexDirection: 'row-reverse',
     gap: Spacing.two,
-    padding: Spacing.three,
   },
   contactIdentityError: { fontSize: 12, textAlign: 'right', width: '100%' },
   contactButton: {
@@ -858,6 +1433,98 @@ const styles = StyleSheet.create({
     minHeight: 50,
   },
   contactButtonText: { fontSize: 16, fontWeight: '500' },
+  navigationButton: {
+    alignItems: 'center',
+    borderRadius: 10,
+    flexDirection: 'row-reverse',
+    gap: Spacing.two,
+    justifyContent: 'center',
+    minHeight: 48,
+  },
+  fullscreenMap: { flex: 1 },
+  fullscreenMapControls: {
+    alignItems: 'stretch',
+    flex: 1,
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+  },
+  mapCloseButton: {
+    alignItems: 'center',
+    borderRadius: 22,
+    height: 44,
+    justifyContent: 'center',
+    width: 44,
+  },
+  navigationModalOverlay: {
+    backgroundColor: 'rgba(0, 0, 0, 0.42)',
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  contactModalOverlay: { flex: 1, justifyContent: 'flex-end' },
+  contactSheet: {
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    gap: Spacing.two,
+    padding: Spacing.three,
+    width: '100%',
+  },
+  contactSheetHeader: {
+    alignItems: 'center',
+    flexDirection: 'row-reverse',
+    justifyContent: 'space-between',
+    minHeight: 44,
+  },
+  contactSheetTitle: { fontSize: 16, fontWeight: '600', textAlign: 'right' },
+  contactPhoneRow: {
+    alignItems: 'center',
+    borderRadius: 10,
+    flexDirection: 'row-reverse',
+    justifyContent: 'space-between',
+    minHeight: 56,
+    paddingHorizontal: Spacing.two,
+  },
+  contactPhone: { flex: 1, fontSize: 16, fontWeight: '500', textAlign: 'center' },
+  contactCopyButton: { alignItems: 'center', height: 44, justifyContent: 'center', width: 44 },
+  contactError: { fontSize: 12, textAlign: 'right' },
+  contactCallAction: {
+    alignItems: 'center',
+    borderRadius: 10,
+    flexDirection: 'row-reverse',
+    gap: Spacing.two,
+    justifyContent: 'center',
+    minHeight: 50,
+  },
+  navigationSheet: {
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    gap: Spacing.two,
+    padding: Spacing.three,
+    width: '100%',
+  },
+  navigationSheetHeader: {
+    alignItems: 'center',
+    flexDirection: 'row-reverse',
+    justifyContent: 'space-between',
+    minHeight: 44,
+  },
+  navigationSheetTitle: { fontSize: 16, fontWeight: '600', textAlign: 'right' },
+  navigationCloseButton: {
+    alignItems: 'center',
+    height: 40,
+    justifyContent: 'center',
+    width: 40,
+  },
+  navigationError: { fontSize: 12, textAlign: 'right' },
+  navigationOption: {
+    alignItems: 'center',
+    borderRadius: 10,
+    flexDirection: 'row-reverse',
+    gap: Spacing.two,
+    minHeight: 48,
+    paddingHorizontal: Spacing.three,
+  },
+  navigationOptionText: { flex: 1, fontSize: 15, textAlign: 'right' },
   title: { fontSize: 16, fontWeight: '500', lineHeight: 27, textAlign: 'right' },
   publishedAt: { fontSize: 12, textAlign: 'right' },
   descriptionTitle: { fontSize: 15, fontWeight: '500', lineHeight: 27, textAlign: 'right', marginBottom: Spacing.three, marginTop: Spacing.three },

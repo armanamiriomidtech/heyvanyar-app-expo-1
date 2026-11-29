@@ -106,6 +106,17 @@ export default function HomeScreen() {
       lastPage.pagination.hasNextPage ? lastPage.pagination.page + 1 : undefined,
   });
   const ads = adsQuery.data?.pages.flatMap((page) => page.items) ?? [];
+  const isRefreshing =
+    adsQuery.isRefetching ||
+    parentCategoriesQuery.isRefetching ||
+    (selectedCategory !== null && childCategoriesQuery.isRefetching);
+  const refreshHome = async () => {
+    await Promise.all([
+      adsQuery.refetch(),
+      parentCategoriesQuery.refetch(),
+      ...(selectedCategory ? [childCategoriesQuery.refetch()] : []),
+    ]);
+  };
   const renderAd = useCallback(
     ({ item }: { item: Ad }) => (
       <AdCard
@@ -247,6 +258,7 @@ export default function HomeScreen() {
           contentContainerStyle={styles.listContent}
           data={ads}
           keyExtractor={(item) => String(item.id)}
+          onRefresh={() => void refreshHome()}
           onEndReached={() => {
             if (adsQuery.hasNextPage && !adsQuery.isFetchingNextPage) {
               void adsQuery.fetchNextPage();
@@ -254,6 +266,7 @@ export default function HomeScreen() {
           }}
           onEndReachedThreshold={0.5}
           removeClippedSubviews={false}
+          refreshing={isRefreshing}
           renderItem={renderAd}
           ListHeaderComponent={
             <View>

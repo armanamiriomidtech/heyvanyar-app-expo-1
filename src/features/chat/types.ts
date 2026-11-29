@@ -76,12 +76,38 @@ export const chatPvSchema = z
   })
   .passthrough();
 
+export const chatPvHeaderSchema = z
+  .object({
+    pvId: z.string(),
+    peer: z
+      .object({
+        id: userIdSchema,
+        name: z.string().optional(),
+        family: z.string().optional(),
+      })
+      .passthrough(),
+    isDeletedByMe: z.boolean(),
+  })
+  .passthrough();
+
+export const chatDeleteInfoSchema = z.object({
+  isDeletedByMe: z.boolean(),
+  deletedByMeAt: z.string().nullable(),
+  isDeletedByPeer: z.boolean(),
+  deletedByPeerAt: z.string().nullable(),
+});
+
 export const chatMessagesResponseSchema = z
   .object({
     messages: z.array(chatMessageSchema),
     totalMessages: z.number().int().nonnegative(),
+    hasMore: z.boolean().optional(),
+    nextCursor: z.string().nullable().optional(),
+    deleteInfo: chatDeleteInfoSchema.optional(),
   })
   .passthrough();
 
 export type ChatMessage = z.infer<typeof chatMessageSchema>;
 export type ChatPv = z.infer<typeof chatPvSchema>;
+export type ChatPvHeader = z.infer<typeof chatPvHeaderSchema>;
+export type ChatDeleteInfo = z.infer<typeof chatDeleteInfoSchema>;
