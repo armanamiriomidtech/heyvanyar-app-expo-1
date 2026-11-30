@@ -103,7 +103,7 @@ export const chatMessagesResponseSchema = z
     totalMessages: z.number().int().nonnegative(),
     hasMore: z.boolean().optional(),
     nextCursor: z.string().nullable().optional(),
-    deleteInfo: chatDeleteInfoSchema.optional(),
+    deleteInfo: chatDeleteInfoSchema.nullable().optional(),
   })
   .passthrough();
 

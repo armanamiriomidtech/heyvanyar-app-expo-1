@@ -7,6 +7,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  TextInput,
   View,
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -16,7 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppText as Text } from '@/components/app-text';
 import { strings } from '@/constants/strings';
-import { Colors, Spacing } from '@/constants/theme';
+import { Colors, FontFamilies, Spacing } from '@/constants/theme';
 import { useAdDraftStore, type DraftPhoto, type DraftVideo } from '@/features/ads/draftStore';
 import { AdVideoPreview } from '@/features/ads/AdVideoPreview';
 import {
@@ -40,6 +41,7 @@ export default function AdsScreen() {
   const photos = useAdDraftStore((state) => state.photos);
   const video = useAdDraftStore((state) => state.video);
   const category = useAdDraftStore((state) => state.category);
+  const details = useAdDraftStore((state) => state.details);
   const hydrate = useAdDraftStore((state) => state.hydrate);
   const addPhoto = useAdDraftStore((state) => state.addPhoto);
   const updatePhoto = useAdDraftStore((state) => state.updatePhoto);
@@ -48,6 +50,7 @@ export default function AdsScreen() {
   const setVideo = useAdDraftStore((state) => state.setVideo);
   const clearDraft = useAdDraftStore((state) => state.clearDraft);
   const setCategory = useAdDraftStore((state) => state.setCategory);
+  const setDetails = useAdDraftStore((state) => state.setDetails);
   const [errorMessage, setErrorMessage] = useState('');
   const [isPicking, setIsPicking] = useState(false);
   const [isCategoryPickerVisible, setIsCategoryPickerVisible] = useState(false);
@@ -347,6 +350,15 @@ export default function AdsScreen() {
 
   const hasPendingUpload =
     photos.some((photo) => photo.status === 'uploading') || video?.status === 'uploading';
+  const descriptionLength = details.description.trim().length;
+  const isDescriptionValid = descriptionLength >= 10 && descriptionLength <= 1000;
+
+  const updateDescription = (description: string) => {
+    setErrorMessage('');
+    void setDetails({ description }).catch((error: unknown) =>
+      setErrorMessage(getAuthErrorMessage(error, strings.tabs.adDetailsSaveError)),
+    );
+  };
 
   if (authStatus !== 'authenticated') return null;
 
@@ -383,7 +395,7 @@ export default function AdsScreen() {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         <View style={styles.titleRow}>
           <Text style={[styles.title, { color: colors.text }]}>
             {shortLink ? strings.tabs.editAdDetailsTitle : strings.tabs.createAdTitle}
@@ -593,6 +605,30 @@ export default function AdsScreen() {
             </>
           ) : null}
         </View>
+        <View style={styles.section}>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>
+            {strings.tabs.adDescriptionLabel}
+          </Text>
+          <TextInput
+            accessibilityLabel={strings.tabs.adDescriptionLabel}
+            autoCapitalize="sentences"
+            maxLength={1000}
+            multiline
+            onChangeText={updateDescription}
+            placeholder={strings.tabs.adDescriptionPlaceholder}
+            placeholderTextColor={colors.textSecondary}
+            style={[
+              styles.descriptionInput,
+              { backgroundColor: colors.backgroundElement, color: colors.text },
+            ]}
+            textAlign="right"
+            textAlignVertical="top"
+            value={details.description}
+          />
+          <Text style={[styles.helper, { color: colors.textSecondary }]}>
+            {strings.tabs.adDescriptionLengthHint}
+          </Text>
+        </View>
       </ScrollView>
 
       {errorMessage ? (
@@ -623,8 +659,10 @@ export default function AdsScreen() {
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityState={{ disabled: hasPendingUpload || isPicking || !category }}
-          disabled={hasPendingUpload || isPicking || !category}
+          accessibilityState={{
+            disabled: hasPendingUpload || isPicking || !category || !isDescriptionValid,
+          }}
+          disabled={hasPendingUpload || isPicking || !category || !isDescriptionValid}
           onPress={() =>
             router.push(
               shortLink
@@ -635,8 +673,12 @@ export default function AdsScreen() {
           style={({ pressed }) => [
             styles.footerButton,
             { backgroundColor: colors.primary },
-            pressed && !hasPendingUpload && !isPicking && category ? styles.pressed : null,
-            hasPendingUpload || isPicking || !category ? styles.disabled : null,
+            pressed && !hasPendingUpload && !isPicking && category && isDescriptionValid
+              ? styles.pressed
+              : null,
+            hasPendingUpload || isPicking || !category || !isDescriptionValid
+              ? styles.disabled
+              : null,
           ]}>
           <Text style={[styles.continueText, { color: colors.onPrimary }]}>
             {strings.tabs.continueAd}
@@ -695,6 +737,16 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 14, fontWeight: '500', textAlign: 'right' },
   counter: { fontSize: 14 },
   helper: { fontSize: 12, lineHeight: 22, textAlign: 'right' },
+  descriptionInput: {
+    borderRadius: 10,
+    fontFamily: FontFamilies.regular,
+    fontSize: 14,
+    minHeight: 180,
+    paddingHorizontal: Spacing.three,
+    paddingTop: Spacing.three,
+    textAlign: 'right',
+    writingDirection: 'rtl',
+  },
   photoList: { alignItems: 'flex-start', flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 12 },
   photoItem: { alignItems: 'center', gap: 3, minHeight: 104, position: 'relative', width: 92 },
   photoButton: {

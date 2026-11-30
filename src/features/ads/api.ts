@@ -29,7 +29,11 @@ const adSchema = z
     title: z.string(),
     price: z.string().regex(/^\d+(?:\.\d+)?$/),
     mainImage: z
-      .object({ url: z.string().url() })
+      .object({
+        id: z.number().int().optional(),
+        storedName: z.string().optional(),
+        url: z.string().url().optional(),
+      })
       .passthrough()
       .nullable()
       .optional(),

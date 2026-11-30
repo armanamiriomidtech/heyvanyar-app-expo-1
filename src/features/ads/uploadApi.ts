@@ -9,8 +9,7 @@ const uploadResultSchema = z
   .object({
     id: z.number().int().positive(),
     storedName: z.string().min(1),
-  })
-  .strict();
+  });
 
 const chatMediaUploadResultSchema = z
   .object({

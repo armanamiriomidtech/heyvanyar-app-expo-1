@@ -247,29 +247,6 @@ export default function AdStageTwoScreen() {
             ) : null} */}
           </View>
 
-          <View style={styles.field}>
-            <Text style={[styles.label, { color: colors.text }]}>
-              {strings.tabs.adDescriptionLabel}
-            </Text>
-            <TextInput
-              accessibilityLabel={strings.tabs.adDescriptionLabel}
-              autoCapitalize="sentences"
-              maxLength={1000}
-              multiline
-              onChangeText={(description) => updateDetails({ description })}
-              placeholder={strings.tabs.adDescriptionPlaceholder}
-              placeholderTextColor={colors.textSecondary}
-              style={[
-                styles.input,
-                styles.descriptionInput,
-                { backgroundColor: colors.backgroundElement, color: colors.text },
-              ]}
-              textAlign="right"
-              textAlignVertical="top"
-              value={details.description}
-            />
-          </View>
-
           {errorMessage ? (
             <Text accessibilityRole="alert" style={[styles.error, { color: colors.error }]}>
               {errorMessage}
@@ -370,7 +347,6 @@ const styles = StyleSheet.create({
   },
   locationFieldText: { flex: 1, fontSize: 14, textAlign: 'right' },
   locationArrow: { fontSize: 24, marginStart: Spacing.two },
-  descriptionInput: { minHeight: 320, paddingTop: Spacing.three },
   priceInWords: { fontSize: 12, lineHeight: 20, textAlign: 'right' },
   // hint: { fontSize: 12, lineHeight: 20, textAlign: 'right' },
   footer: {

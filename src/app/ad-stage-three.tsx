@@ -59,12 +59,12 @@ export default function AdStageThreeScreen() {
     }
   }, [draftStatus, editShortLink, hydrate, shortLink]);
 
-  const photosAreReady = photos.every(
-    (photo) => photo.status === 'uploaded' && photo.id !== undefined,
+  const hasUnreadyPhoto = photos.some(
+    (photo) => photo.status !== 'uploaded' || photo.id === undefined,
   );
-  const videoIsReady =
-    !video || (video.status === 'uploaded' && Boolean(video.storedName));
-  const isMediaReady = photosAreReady && videoIsReady;
+  const hasUnreadyVideo =
+    video !== null && (video.status !== 'uploaded' || !video.storedName);
+  const isMediaReady = !hasUnreadyPhoto && !hasUnreadyVideo;
   const hasContactOption = activeChat || showMobile;
   const hasCoordinates = (value: {
     latitude?: number | null;
