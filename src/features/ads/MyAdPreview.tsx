@@ -34,7 +34,7 @@ import {
 } from '@/features/ads/api';
 import { formatPersianRelativeTime } from '@/features/ads/relativeTime';
 import { registerAdViewOnce } from '@/features/ads/viewTracking';
-import { getAuthErrorMessage } from '@/features/auth/api';
+import { getAuthErrorMessage, HttpError } from '@/features/auth/api';
 import { LoginRequiredModal } from '@/features/auth/LoginRequiredModal';
 import { NeshanMap } from '@/features/location/NeshanMap';
 import type { MapCoordinates } from '@/features/location/neshanMapUtils';
@@ -199,6 +199,10 @@ export default function MyAdPreviewScreen({
   }
 
   if (adQuery.isError) {
+    if (adQuery.error instanceof HttpError && adQuery.error.status === 404) {
+      return <AdNotFoundScreen colors={colors} onBack={() => router.back()} />;
+    }
+
     return (
       <ScreenMessage
         colors={colors}
@@ -1180,6 +1184,48 @@ function ScreenMessage({
   );
 }
 
+function AdNotFoundScreen({
+  colors,
+  onBack,
+}: {
+  colors: (typeof Colors)[keyof typeof Colors];
+  onBack: () => void;
+}) {
+  return (
+    <SafeAreaView style={[styles.centered, { backgroundColor: colors.background }]}>
+      <View style={styles.notFoundContent}>
+        <View style={[styles.notFoundCodeContainer, { backgroundColor: colors.backgroundElement }]}>
+          <Text style={[styles.notFoundCode, { color: colors.primary }]}>404</Text>
+        </View>
+        <Text style={[styles.notFoundTitle, { color: colors.text }]}>
+          {strings.tabs.adNotFoundTitle}
+        </Text>
+        <Text style={[styles.notFoundMessage, { color: colors.textSecondary }]}>
+          {strings.tabs.adNotFoundMessage}
+        </Text>
+        <Pressable
+          accessibilityLabel={strings.common.back}
+          accessibilityRole="button"
+          onPress={onBack}
+          style={({ pressed }) => [
+            styles.notFoundBackButton,
+            { backgroundColor: colors.primary },
+            pressed ? styles.pressed : null,
+          ]}>
+          <SymbolView
+            name={{ ios: 'chevron.right', android: 'arrow_forward', web: 'arrow_forward' }}
+            size={18}
+            tintColor={colors.onPrimary}
+          />
+          <Text style={[styles.notFoundBackText, { color: colors.onPrimary }]}>
+            {strings.common.back}
+          </Text>
+        </Pressable>
+      </View>
+    </SafeAreaView>
+  );
+}
+
 function hasMissingMediaUrl(ad: AdDetails): boolean {
   return [ad.mainImage, ad.video, ...(ad.files ?? [])].some(
     (file) => file !== null && file !== undefined && !file.url,
@@ -1251,6 +1297,29 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: Spacing.four,
   },
+  notFoundContent: { alignItems: 'center', flex: 1, gap: Spacing.three, justifyContent: 'center' },
+  notFoundCodeContainer: {
+    alignItems: 'center',
+    borderRadius: 24,
+    height: 112,
+    justifyContent: 'center',
+    width: 160,
+  },
+  notFoundCode: { fontSize: 42, fontWeight: '700', letterSpacing: 2 },
+  notFoundTitle: { fontSize: 20, fontWeight: '600', textAlign: 'center' },
+  notFoundMessage: { fontSize: 14, lineHeight: 24, textAlign: 'center' },
+  notFoundBackButton: {
+    alignItems: 'center',
+    alignSelf: 'stretch',
+    borderRadius: 10,
+    flexDirection: 'row-reverse',
+    gap: Spacing.two,
+    justifyContent: 'center',
+    marginTop: Spacing.two,
+    minHeight: 48,
+    paddingHorizontal: Spacing.four,
+  },
+  notFoundBackText: { fontSize: 15, fontWeight: '500' },
   header: {
     alignItems: 'center',
     flexDirection: 'row-reverse',

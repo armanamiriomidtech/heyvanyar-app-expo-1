@@ -84,7 +84,6 @@ export default function ChatConversationScreen({
     enabled: Boolean(adShortLink),
     retry: false,
   });
-  console.log(adQuery, 'adQuery')
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [isConnected, setIsConnected] = useState(false);
@@ -111,16 +110,21 @@ export default function ChatConversationScreen({
   const pickerLock = useRef(false);
   const socketRef = useRef<Socket | null>(null);
   const pvSocketRef = useRef<Socket | null>(null);
+  const isConversationDeletedRef = useRef(false);
   const messageListRef = useRef<FlatList<ChatMessage>>(null);
   const messageInputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const historyRetryRef = useRef<(() => void) | null>(null);
   const pendingPvDeleteRef = useRef(false);
   const pvDeleteTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const userId = userQuery.data?.id;
+  const isDeletedByMe =
+    Boolean(deleteInfo?.isDeletedByMe) || Boolean(pvHeader?.isDeletedByMe);
   const isDeletedByPeer = deleteInfo?.isDeletedByPeer ?? false;
+  const isConversationDeleted = isDeletedByMe || isDeletedByPeer;
 
   useEffect(() => {
     if (status !== 'authenticated' || userId == null) return;
+    isConversationDeletedRef.current = false;
     let active = true;
     let historyTimeout: ReturnType<typeof setTimeout> | undefined;
 
@@ -157,6 +161,10 @@ export default function ChatConversationScreen({
           }
           setMessages(parsed.data.messages.slice().reverse());
           setDeleteInfo(parsed.data.deleteInfo ?? null);
+          isConversationDeletedRef.current =
+            isConversationDeletedRef.current ||
+            Boolean(parsed.data.deleteInfo?.isDeletedByMe) ||
+            Boolean(parsed.data.deleteInfo?.isDeletedByPeer);
           setSocketError('');
           setHistoryLoaded(true);
         };
@@ -199,12 +207,15 @@ export default function ChatConversationScreen({
               return;
             }
             setPvHeader(parsed.data);
+            isConversationDeletedRef.current =
+              isConversationDeletedRef.current || parsed.data.isDeletedByMe;
             setHeaderError('');
           });
           pvSocket.on('pvDeletedByPeer', (payload: unknown) => {
             if (typeof payload !== 'object' || payload === null) return;
             const deletedPvId = (payload as { pvId?: unknown }).pvId;
             if (deletedPvId === pvId) {
+              isConversationDeletedRef.current = true;
               setDeleteInfo((current) => ({
                 isDeletedByMe: current?.isDeletedByMe ?? false,
                 deletedByMeAt: current?.deletedByMeAt ?? null,
@@ -222,8 +233,23 @@ export default function ChatConversationScreen({
             pvDeleteTimeoutRef.current = null;
             setIsDeletingPv(false);
             if (result.success === true) {
+              const deletedAt = new Date().toISOString();
+              isConversationDeletedRef.current = true;
+              setDeleteInfo((current) => ({
+                isDeletedByMe: true,
+                deletedByMeAt: current?.deletedByMeAt ?? deletedAt,
+                isDeletedByPeer: current?.isDeletedByPeer ?? false,
+                deletedByPeerAt: current?.deletedByPeerAt ?? null,
+              }));
+              setPvHeader((current) =>
+                current ? { ...current, isDeletedByMe: true } : current,
+              );
+              setDraft('');
+              setReplyingTo(null);
+              setSelectedMessage(null);
+              setSendError('');
+              setActionNotice('');
               setIsDeletePvConfirmationVisible(false);
-              router.back();
             } else {
               setPvDeleteError(strings.tabs.chatDeletePvError);
             }
@@ -358,7 +384,7 @@ export default function ChatConversationScreen({
   const sendMessage = () => {
     const text = draft.trim();
     const socket = socketRef.current;
-    if (!text || !socket?.connected || userId == null || isDeletedByPeer) return;
+    if (!text || !socket?.connected || userId == null || isConversationDeletedRef.current) return;
     socket.emit('createMessage', {
       text,
       adShortLink: pvId ?? adShortLink,
@@ -383,7 +409,7 @@ export default function ChatConversationScreen({
       isUploadingMedia ||
       !isConnected ||
       userId == null ||
-      isDeletedByPeer
+      isConversationDeletedRef.current
     ) {
       return;
     }
@@ -424,6 +450,7 @@ export default function ChatConversationScreen({
         controller.signal,
       );
       const socket = socketRef.current;
+      if (isConversationDeletedRef.current) return;
       if (!socket?.connected) throw new Error(strings.tabs.chatConnectionError);
 
       socket.emit('createMessage', {
@@ -506,11 +533,14 @@ export default function ChatConversationScreen({
   };
 
   const imageUri =
+    pvHeader?.ad?.image ??
+    pvHeader?.image ??
     adQuery.data?.mainImage?.url ??
     adQuery.data?.files?.find(
       (file) =>
         file.url && !/\.(mp4|mov|m4v|webm)(?:[?#]|$)/i.test(file.storedName ?? file.url),
     )?.url;
+  const adTitle = pvHeader?.ad?.title ?? pvHeader?.title ?? adQuery.data?.title;
   const peerName = pvHeader
     ? [pvHeader.peer.name, pvHeader.peer.family].filter(Boolean).join(' ')
     : '';
@@ -569,7 +599,7 @@ export default function ChatConversationScreen({
         style={styles.flex}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={adQuery.data?.title ?? strings.tabs.chatAdLabel}
+          accessibilityLabel={adTitle ?? strings.tabs.chatAdLabel}
           onPress={() =>
             router.push({
               pathname: '/ad/[shortLink]',
@@ -591,8 +621,8 @@ export default function ChatConversationScreen({
             </View>
           )}
           <View style={styles.adDetails}>
-            <Text numberOfLines={2} style={[styles.adTitle, { color: colors.text }]}>
-              {adQuery.data?.title ?? (adQuery.isError ? strings.tabs.chatAdLoadingError : strings.common.loading)}
+            <Text numberOfLines={2} style={[styles.adTitle, { color: colors.textSecondary }]}>
+              {adTitle ?? (adQuery.isError ? strings.tabs.chatAdLoadingError : strings.common.loading)}
             </Text>
           </View>
         </Pressable>
@@ -637,14 +667,21 @@ export default function ChatConversationScreen({
             inverted
             keyExtractor={(item) => item._id}
             contentContainerStyle={
-              messages.length || isDeletedByPeer ? styles.messageList : styles.emptyMessages
+              messages.length || isConversationDeleted
+                ? styles.messageList
+                : styles.emptyMessages
             }
             keyboardShouldPersistTaps="handled"
             ListHeaderComponent={
-              isDeletedByPeer ? (
+              isConversationDeleted ? (
                 <ChatDeletionNotice
                   colors={colors}
-                  deletedAt={deleteInfo?.deletedByPeerAt}
+                  deletedAt={
+                    isDeletedByMe
+                      ? deleteInfo?.deletedByMeAt
+                      : deleteInfo?.deletedByPeerAt
+                  }
+                  isDeletedByMe={isDeletedByMe}
                 />
               ) : undefined
             }
@@ -658,7 +695,7 @@ export default function ChatConversationScreen({
               );
             }}
             ListEmptyComponent={
-              isDeletedByPeer ? undefined : (
+              isConversationDeleted ? undefined : (
                 <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
                   {strings.tabs.chatNoMessages}
                 </Text>
@@ -730,13 +767,17 @@ export default function ChatConversationScreen({
             <Pressable
               accessibilityLabel={strings.tabs.chatSendAction}
               accessibilityRole="button"
-              accessibilityState={{ disabled: !isConnected || !draft.trim() || isDeletedByPeer }}
-              disabled={!isConnected || !draft.trim() || isDeletedByPeer}
+              accessibilityState={{
+                disabled: !isConnected || !draft.trim() || isConversationDeleted,
+              }}
+              disabled={!isConnected || !draft.trim() || isConversationDeleted}
               onPress={sendMessage}
               style={({ pressed }) => [
                 styles.sendButton,
                 { backgroundColor: colors.primary },
-                (!isConnected || !draft.trim() || isDeletedByPeer) ? styles.disabled : null,
+                !isConnected || !draft.trim() || isConversationDeleted
+                  ? styles.disabled
+                  : null,
                 pressed ? styles.pressed : null,
               ]}>
               <SymbolView
@@ -748,10 +789,16 @@ export default function ChatConversationScreen({
             <Pressable
               accessibilityLabel={strings.tabs.chatPickMedia}
               accessibilityRole="button"
-              accessibilityState={{ disabled: !isConnected || isUploadingMedia || isDeletedByPeer }}
-              disabled={!isConnected || isUploadingMedia || isDeletedByPeer}
+              accessibilityState={{
+                disabled: !isConnected || isUploadingMedia || isConversationDeleted,
+              }}
+              disabled={!isConnected || isUploadingMedia || isConversationDeleted}
               onPress={() => void pickAndUploadMedia()}
-              style={({ pressed }) => [styles.mediaButton, pressed ? styles.pressed : null]}>
+              style={({ pressed }) => [
+                styles.mediaButton,
+                isConversationDeleted ? styles.disabled : null,
+                pressed ? styles.pressed : null,
+              ]}>
               <SymbolView
                 name={{ ios: 'paperclip', android: 'attach_file', web: 'attach_file' }}
                 size={21}
@@ -760,7 +807,7 @@ export default function ChatConversationScreen({
             </Pressable>
             <TextInput
               accessibilityLabel={strings.tabs.chatMessagePlaceholder}
-              editable={isConnected && !isDeletedByPeer}
+              editable={isConnected && !isConversationDeleted}
               maxLength={2000}
               multiline
               onChangeText={setDraft}
@@ -769,7 +816,11 @@ export default function ChatConversationScreen({
               placeholderTextColor={colors.textSubtle}
               ref={messageInputRef}
               returnKeyType="send"
-              style={[styles.input, { backgroundColor: colors.backgroundElement, color: colors.text }]}
+              style={[
+                styles.input,
+                { backgroundColor: colors.backgroundElement, color: colors.text },
+                isConversationDeleted ? styles.disabled : null,
+              ]}
               textAlign="right"
               textAlignVertical="center"
               value={draft}
@@ -954,7 +1005,7 @@ export default function ChatConversationScreen({
             ]}
           />
           <View style={[styles.bottomSheet, { backgroundColor: colors.background }]}>
-            <Text style={[styles.deleteTitle, { color: colors.text }]}>
+            <Text style={[styles.deleteTitle, styles.deletePvTitle, { color: colors.text }]}>
               {strings.tabs.chatDeletePvTitle}
             </Text>
             <Text style={[styles.deleteDescription, { color: colors.textSecondary }]}>
@@ -983,6 +1034,7 @@ export default function ChatConversationScreen({
                 onPress={confirmPvDelete}
                 style={[
                   styles.sheetButton,
+                  styles.deletePvButton,
                   { backgroundColor: colors.error },
                   isDeletingPv ? styles.disabled : null,
                 ]}>
@@ -1001,9 +1053,11 @@ export default function ChatConversationScreen({
 function ChatDeletionNotice({
   colors,
   deletedAt,
+  isDeletedByMe,
 }: {
   colors: (typeof Colors)[keyof typeof Colors];
   deletedAt?: string | null;
+  isDeletedByMe: boolean;
 }) {
   const relativeTime = formatRelativeChatTime(deletedAt);
 
@@ -1016,7 +1070,7 @@ function ChatDeletionNotice({
           { backgroundColor: colors.backgroundElement },
         ]}>
         <Text style={{ color: colors.text, textAlign: 'right' }}>
-          {strings.tabs.chatDeletedByPeer}
+          {isDeletedByMe ? strings.tabs.chatDeletedByMe : strings.tabs.chatDeletedByPeer}
         </Text>
         {relativeTime ? (
           <Text style={[styles.messageTime, { color: colors.textSubtle }]}>
@@ -1272,6 +1326,7 @@ const styles = StyleSheet.create({
     padding: Spacing.three,
   },
   deleteTitle: { fontSize: 17, fontWeight: '600', textAlign: 'right' },
+  deletePvTitle: { fontSize: 16, fontWeight: '500' },
   deleteDescription: { fontSize: 14, lineHeight: 22, textAlign: 'right' },
   deleteActions: { flexDirection: 'row-reverse', gap: Spacing.four, justifyContent: 'flex-start' },
   sheetButton: {
@@ -1282,6 +1337,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     minHeight: 44,
   },
+  deletePvButton: { borderWidth: 0 },
   disabled: { opacity: 0.5 },
   pressed: { opacity: 0.75 },
 });

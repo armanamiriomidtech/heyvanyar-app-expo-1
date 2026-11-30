@@ -79,6 +79,16 @@ export const chatPvSchema = z
 export const chatPvHeaderSchema = z
   .object({
     pvId: z.string(),
+    title: z.string().optional(),
+    image: z.string().url().nullable().optional(),
+    ad: z
+      .object({
+        title: z.string(),
+        image: z.string().url().nullable().optional(),
+      })
+      .passthrough()
+      .nullable()
+      .optional(),
     peer: z
       .object({
         id: userIdSchema,
