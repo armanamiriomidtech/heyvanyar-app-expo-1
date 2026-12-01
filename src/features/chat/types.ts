@@ -65,7 +65,7 @@ export const chatPvSchema = z
       .passthrough(),
     lastMessage: z
       .object({
-        text: z.string().optional(),
+        text: z.string().nullable().optional(),
         senderId: userIdSchema.optional(),
         createdAt: z.string().optional(),
         isRead: z.boolean().optional(),

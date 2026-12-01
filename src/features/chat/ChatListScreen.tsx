@@ -107,15 +107,21 @@ export default function ChatListScreen() {
         });
         socket.on('findAllPv', (payload: unknown) => {
           if (responseTimeout) clearTimeout(responseTimeout);
+          const response =
+            Array.isArray(payload) &&
+            payload.length === 2 &&
+            payload[0] === 'findAllPv'
+              ? payload[1]
+              : payload;
           let pvList: unknown[] | null = null;
-          if (Array.isArray(payload)) {
-            pvList = payload;
+          if (Array.isArray(response)) {
+            pvList = response;
           } else if (
-            typeof payload === 'object' &&
-            payload !== null &&
-            Array.isArray((payload as { pvs?: unknown[] }).pvs)
+            typeof response === 'object' &&
+            response !== null &&
+            Array.isArray((response as { pvs?: unknown[] }).pvs)
           ) {
-            pvList = (payload as { pvs: unknown[] }).pvs;
+            pvList = (response as { pvs: unknown[] }).pvs;
           }
           if (!pvList) {
             setSocketError(strings.tabs.chatLoadingError);
