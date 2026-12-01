@@ -54,8 +54,10 @@ export default function AdsScreen() {
   const [errorMessage, setErrorMessage] = useState('');
   const [isPicking, setIsPicking] = useState(false);
   const [isCategoryPickerVisible, setIsCategoryPickerVisible] = useState(false);
+  const [didAttemptContinue, setDidAttemptContinue] = useState(false);
   const uploadControllers = useRef(new Map<string, AbortController>());
   const pickerLock = useRef(false);
+  const photoUploadLock = useRef(false);
   const scheme = useColorScheme();
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
 
@@ -186,6 +188,16 @@ export default function AdsScreen() {
     return false;
   };
 
+  const continueToDetails = () => {
+    setDidAttemptContinue(true);
+    if (!category || !isDescriptionValid || hasPendingUpload || isPicking) return;
+    router.push(
+      shortLink
+        ? { pathname: '/ad-stage-two', params: { shortLink } }
+        : '/ad-stage-two',
+    );
+  };
+
   const handleAddPhoto = async () => {
     if (pickerLock.current) return;
     if (useAdDraftStore.getState().photos.length >= 10) {
@@ -207,7 +219,7 @@ export default function AdsScreen() {
 
       const key = createMediaKey();
       const stored = await savePickedMedia(result.assets[0], key);
-      const photo: DraftPhoto = { ...stored, status: 'uploading' };
+      const photo: DraftPhoto = { ...stored, status: 'pending' };
       try {
         await addPhoto(photo);
       } catch (error) {
@@ -219,7 +231,6 @@ export default function AdsScreen() {
         await deleteStoredMedia(stored.key, stored.uri);
         throw error;
       }
-      void startPhotoUpload(photo);
     } catch (error) {
       setUploadError(error);
     } finally {
@@ -328,6 +339,34 @@ export default function AdsScreen() {
       .catch(setUploadError);
   };
 
+  const handleUploadPendingPhotos = () => {
+    if (photoUploadLock.current || isPicking) return;
+    const pendingPhotos = useAdDraftStore
+      .getState()
+      .photos.filter((photo) => photo.status === 'pending');
+    if (!pendingPhotos.length) return;
+
+    photoUploadLock.current = true;
+    setErrorMessage('');
+    void Promise.all(
+      pendingPhotos.map(async (photo) => {
+        try {
+          await updatePhoto(photo.key, { status: 'uploading' });
+          void startPhotoUpload({ ...photo, status: 'uploading' });
+        } catch (error) {
+          try {
+            await updatePhoto(photo.key, { status: 'pending' });
+          } catch (storageError) {
+            setUploadError(storageError);
+          }
+          setUploadError(error);
+        }
+      }),
+    ).finally(() => {
+      photoUploadLock.current = false;
+    });
+  };
+
   const handleRetryVideo = () => {
     if (!video) return;
     setErrorMessage('');
@@ -349,7 +388,10 @@ export default function AdsScreen() {
   };
 
   const hasPendingUpload =
-    photos.some((photo) => photo.status === 'uploading') || video?.status === 'uploading';
+    photos.some((photo) => photo.status === 'pending' || photo.status === 'uploading') ||
+    video?.status === 'uploading';
+  const isUploadingPhotos = photos.some((photo) => photo.status === 'uploading');
+  const pendingPhotos = photos.filter((photo) => photo.status === 'pending');
   const descriptionLength = details.description.trim().length;
   const isDescriptionValid = descriptionLength >= 10 && descriptionLength <= 1000;
 
@@ -440,7 +482,15 @@ export default function AdsScreen() {
               tintColor={colors.textSecondary}
             />
           </Pressable>
+          {didAttemptContinue && !category ? (
+            <Text style={[styles.fieldError, { color: colors.error }]}>
+              {strings.tabs.categoryRequired}
+            </Text>
+          ) : null}
         </View>
+        <Text style={[styles.helper, { color: colors.textSecondary }]}>
+          {strings.tabs.adMediaOptional}
+        </Text>
 
         <View style={styles.section}>
           <View style={[styles.sectionHeader, styles.photoSectionHeader]}>
@@ -481,6 +531,12 @@ export default function AdsScreen() {
                     <View style={styles.uploadOverlay}>
                       {photo.status === 'uploading' ? (
                         <ActivityIndicator size="small" color={colors.onPrimary} />
+                      ) : photo.status === 'pending' ? (
+                        <SymbolView
+                          name={{ ios: 'arrow.up.circle', android: 'upload', web: 'upload' }}
+                          size={20}
+                          tintColor={colors.onPrimary}
+                        />
                       ) : (
                         <Text style={[styles.failedMark, { color: colors.onPrimary }]}>!</Text>
                       )}
@@ -502,6 +558,11 @@ export default function AdsScreen() {
                 {index === 0 ? (
                   <Text numberOfLines={1} style={[styles.primaryLabel, { color: colors.text }]}>
                     {strings.tabs.mainPhoto}
+                  </Text>
+                ) : null}
+                {photo.status === 'pending' ? (
+                  <Text style={[styles.retryLabel, { color: colors.textSecondary }]}>
+                    {strings.tabs.photoAwaitingUpload}
                   </Text>
                 ) : photo.status === 'failed' ? (
                   <Pressable
@@ -538,6 +599,11 @@ export default function AdsScreen() {
               </Pressable>
             ) : null}
           </View>
+          {pendingPhotos.length ? (
+            <Text style={[styles.helper, { color: colors.textSecondary }]}>
+              {strings.tabs.photosPendingUpload}
+            </Text>
+          ) : null}
         </View>
 
         <View style={styles.section}>
@@ -625,7 +691,16 @@ export default function AdsScreen() {
             textAlignVertical="top"
             value={details.description}
           />
-          <Text style={[styles.helper, { color: colors.textSecondary }]}>
+          <Text
+            style={[
+              styles.helper,
+              {
+                color:
+                  didAttemptContinue && !isDescriptionValid
+                    ? colors.error
+                    : colors.textSecondary,
+              },
+            ]}>
             {strings.tabs.adDescriptionLengthHint}
           </Text>
         </View>
@@ -635,6 +710,30 @@ export default function AdsScreen() {
         <Text accessibilityRole="alert" style={[styles.error, { color: colors.error }]}>
           {errorMessage}
         </Text>
+      ) : null}
+
+      {pendingPhotos.length || isUploadingPhotos ? (
+        <View style={[styles.photoUploadFooter, { backgroundColor: colors.background }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: isPicking || isUploadingPhotos }}
+            disabled={isPicking || isUploadingPhotos}
+            onPress={handleUploadPendingPhotos}
+            style={[
+              styles.photoUploadButton,
+              { backgroundColor: colors.primary },
+              isPicking || isUploadingPhotos ? styles.disabled : null,
+            ]}>
+            {isUploadingPhotos ? (
+              <ActivityIndicator size="small" color={colors.onPrimary} />
+            ) : null}
+            <Text style={[styles.continueText, { color: colors.onPrimary }]}>
+              {isUploadingPhotos
+                ? strings.tabs.uploadingMedia
+                : strings.tabs.uploadSelectedPhotos}
+            </Text>
+          </Pressable>
+        </View>
       ) : null}
 
       <View style={[styles.footer, { backgroundColor: colors.background }]}>
@@ -660,23 +759,17 @@ export default function AdsScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityState={{
-            disabled: hasPendingUpload || isPicking || !category || !isDescriptionValid,
+            disabled: hasPendingUpload || isPicking,
           }}
-          disabled={hasPendingUpload || isPicking || !category || !isDescriptionValid}
-          onPress={() =>
-            router.push(
-              shortLink
-                ? { pathname: '/ad-stage-two', params: { shortLink } }
-                : '/ad-stage-two',
-            )
-          }
+          disabled={hasPendingUpload || isPicking}
+          onPress={continueToDetails}
           style={({ pressed }) => [
             styles.footerButton,
             { backgroundColor: colors.primary },
-            pressed && !hasPendingUpload && !isPicking && category && isDescriptionValid
+            pressed && !hasPendingUpload && !isPicking
               ? styles.pressed
               : null,
-            hasPendingUpload || isPicking || !category || !isDescriptionValid
+            hasPendingUpload || isPicking
               ? styles.disabled
               : null,
           ]}>
@@ -737,6 +830,7 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 14, fontWeight: '500', textAlign: 'right' },
   counter: { fontSize: 14 },
   helper: { fontSize: 12, lineHeight: 22, textAlign: 'right' },
+  fieldError: { fontSize: 12, lineHeight: 20, textAlign: 'right' },
   descriptionInput: {
     borderRadius: 10,
     fontFamily: FontFamilies.regular,
@@ -813,6 +907,20 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
     paddingHorizontal: Spacing.four,
     paddingTop: Spacing.two,
+  },
+  photoUploadFooter: {
+    borderTopColor: Colors.light.border,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: Spacing.four,
+    paddingTop: Spacing.two,
+  },
+  photoUploadButton: {
+    alignItems: 'center',
+    borderRadius: 10,
+    flexDirection: 'row-reverse',
+    gap: Spacing.two,
+    justifyContent: 'center',
+    minHeight: 44,
   },
   footerButton: {
     alignItems: 'center',

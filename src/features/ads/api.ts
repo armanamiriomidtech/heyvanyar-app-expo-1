@@ -377,10 +377,15 @@ export async function getMyAds(page: number): Promise<MyAd[]> {
   return parsed.data.data.data;
 }
 
-export async function getAdDetails(shortLink: string, auth = true): Promise<AdDetails> {
+export async function getAdDetails(
+  shortLink: string,
+  auth = true,
+  signal?: AbortSignal,
+): Promise<AdDetails> {
   const response = await http.request(`/ads/${encodeURIComponent(shortLink)}/preview`, {
     method: 'GET',
     auth,
+    signal,
   });
   const parsed = adDetailsResponseSchema.safeParse(response);
   if (!parsed.success) throw new Error(strings.auth.invalidResponse);

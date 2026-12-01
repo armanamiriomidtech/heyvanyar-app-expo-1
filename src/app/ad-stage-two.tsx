@@ -37,6 +37,7 @@ export default function AdStageTwoScreen() {
   const setDetails = useAdDraftStore((state) => state.setDetails);
   const [errorMessage, setErrorMessage] = useState('');
   const [priceLimitError, setPriceLimitError] = useState(false);
+  const [didAttemptContinue, setDidAttemptContinue] = useState(false);
   const [showLocationPicker, setShowLocationPicker] = useState(false);
   const [locationPickerSelection, setLocationPickerSelection] = useState<
     LocationSelectionAction[]
@@ -46,13 +47,16 @@ export default function AdStageTwoScreen() {
   const titleLength = details.title.trim().length;
   const priceAmount = Number(details.price);
   const descriptionLength = details.description.trim().length;
-  const isFormValid =
-    details.locationId != null &&
-    titleLength >= 3 &&
-    titleLength <= 100 &&
+  const isTitleValid = titleLength >= 3 && titleLength <= 100;
+  const isPriceValid =
     /^[0-9]+$/.test(details.price) &&
     priceAmount > 0 &&
     priceAmount <= MAX_AD_PRICE &&
+    !priceLimitError;
+  const isFormValid =
+    details.locationId != null &&
+    isTitleValid &&
+    isPriceValid &&
     descriptionLength >= 10 &&
     descriptionLength <= 1000;
 
@@ -130,6 +134,16 @@ export default function AdStageTwoScreen() {
     updateDetails({ price: digits });
   };
 
+  const continueToMap = () => {
+    setDidAttemptContinue(true);
+    if (!isFormValid || errorMessage) return;
+    router.push(
+      shortLink
+        ? { pathname: '/ad-stage-three', params: { shortLink } }
+        : '/ad-stage-three',
+    );
+  };
+
   if (draftStatus === 'idle' || draftStatus === 'loading') {
     return (
       <SafeAreaView style={[styles.centered, { backgroundColor: colors.background }]}>
@@ -197,11 +211,11 @@ export default function AdStageTwoScreen() {
               </Text>
               <Text style={[styles.locationArrow, { color: colors.textSecondary }]}>‹</Text>
             </Pressable>
-            {/* {details.locationId == null ? (
-              <Text style={[styles.hint, { color: colors.error }]}>
+            {didAttemptContinue && details.locationId == null ? (
+              <Text style={[styles.fieldError, { color: colors.error }]}>
                 {strings.tabs.adLocationRequired}
               </Text>
-            ) : null} */}
+            ) : null}
           </View>
 
           <View style={styles.field}>
@@ -217,6 +231,13 @@ export default function AdStageTwoScreen() {
               textAlign="right"
               value={details.title}
             />
+            {didAttemptContinue && !isTitleValid ? (
+              <Text style={[styles.fieldError, { color: colors.error }]}>
+                {titleLength === 0
+                  ? strings.tabs.adTitleRequired
+                  : strings.tabs.adTitleLengthError}
+              </Text>
+            ) : null}
           </View>
 
           <View style={styles.field}>
@@ -240,11 +261,15 @@ export default function AdStageTwoScreen() {
                 {priceInWords}
               </Text>
             ) : null}
-            {/* {priceLimitError ? (
-              <Text style={[styles.hint, { color: colors.error }]}>
-                {strings.tabs.adPriceMaximumHint}
+            {priceLimitError || (didAttemptContinue && !isPriceValid) ? (
+              <Text style={[styles.fieldError, { color: colors.error }]}>
+                {priceLimitError || priceAmount > MAX_AD_PRICE
+                  ? strings.tabs.adPriceMaximumHint
+                  : !details.price
+                    ? strings.tabs.adPriceRequired
+                    : strings.tabs.adPriceInvalid}
               </Text>
-            ) : null} */}
+            ) : null}
           </View>
 
           {errorMessage ? (
@@ -274,21 +299,15 @@ export default function AdStageTwoScreen() {
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityState={{ disabled: !isFormValid || Boolean(errorMessage) }}
-            disabled={!isFormValid || Boolean(errorMessage)}
-            onPress={() =>
-              router.push(
-                shortLink
-                  ? { pathname: '/ad-stage-three', params: { shortLink } }
-                  : '/ad-stage-three',
-              )
-            }
+            accessibilityState={{ disabled: Boolean(errorMessage) }}
+            disabled={Boolean(errorMessage)}
+            onPress={continueToMap}
             style={({ pressed }) => [
               styles.footerButton,
               styles.primaryButton,
               { backgroundColor: colors.primary },
-              pressed && isFormValid && !errorMessage ? styles.pressed : null,
-              !isFormValid || errorMessage ? styles.disabled : null,
+              pressed && !errorMessage ? styles.pressed : null,
+              errorMessage ? styles.disabled : null,
             ]}>
             <Text style={{ color: colors.onPrimary }}>{strings.tabs.continueAd}</Text>
           </Pressable>
@@ -348,6 +367,7 @@ const styles = StyleSheet.create({
   locationFieldText: { flex: 1, fontSize: 14, textAlign: 'right' },
   locationArrow: { fontSize: 24, marginStart: Spacing.two },
   priceInWords: { fontSize: 12, lineHeight: 20, textAlign: 'right' },
+  fieldError: { fontSize: 12, lineHeight: 20, textAlign: 'right' },
   // hint: { fontSize: 12, lineHeight: 20, textAlign: 'right' },
   footer: {
     flexDirection: 'row',

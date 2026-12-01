@@ -313,7 +313,11 @@ export default function MyAdPreviewScreen({
   const openNavigationOption = async (url: string) => {
     setNavigationError('');
     try {
-      await Linking.openURL(url);
+      const targetUrl =
+        Platform.OS === 'android' && coordinate
+          ? `geo:${coordinate.latitude},${coordinate.longitude}?q=${navigationDestination}`
+          : url;
+      await Linking.openURL(targetUrl);
       setIsNavigationOptionsVisible(false);
     } catch (error) {
       setNavigationError(
@@ -760,15 +764,15 @@ export default function MyAdPreviewScreen({
                   }}
                   style={({ pressed }) => [
                     styles.navigationButton,
-                    { backgroundColor: colors.background },
+                    { backgroundColor: colors.primary },
                     pressed ? styles.pressed : null,
                   ]}>
                   <SymbolView
                     name={{ ios: 'location.north.circle', android: 'explore', web: 'explore' }}
                     size={20}
-                    tintColor={colors.primary}
+                    tintColor={colors.onPrimary}
                   />
-                  <Text style={[styles.contactButtonText, { color: colors.text }]}>
+                  <Text style={[styles.contactButtonText, { color: colors.onPrimary }]}>
                     {strings.tabs.adNavigationAction}
                   </Text>
                 </Pressable>
@@ -1508,6 +1512,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row-reverse',
     gap: Spacing.two,
     justifyContent: 'center',
+    marginBottom: 10,
     minHeight: 48,
   },
   fullscreenMap: { flex: 1 },

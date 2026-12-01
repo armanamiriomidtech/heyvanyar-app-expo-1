@@ -9,7 +9,7 @@ import { getAdDetails, type AdDetails, type AdMedia } from './api';
 
 const DRAFT_KEY = 'ad-creation-draft-v1';
 const EDIT_DRAFT_PREFIX = 'ad-edit-draft-v1-';
-const uploadStatusSchema = z.enum(['uploading', 'uploaded', 'failed']);
+const uploadStatusSchema = z.enum(['pending', 'uploading', 'uploaded', 'failed']);
 const storedPhotoSchema = z
   .object({
     key: z.string().min(1),
@@ -250,6 +250,23 @@ function mapEditMedia(ad: AdDetails) {
   };
 }
 
+async function getEditAdDetails(shortLink: string): Promise<AdDetails> {
+  const controller = new AbortController();
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const request = getAdDetails(shortLink, true, controller.signal);
+    const timeoutRequest = new Promise<AdDetails>((_, reject) => {
+      timeout = setTimeout(() => {
+        controller.abort();
+        reject(new Error(strings.tabs.draftRestoreTimeout));
+      }, 20_000);
+    });
+    return await Promise.race([request, timeoutRequest]);
+  } finally {
+    if (timeout) clearTimeout(timeout);
+  }
+}
+
 export const useAdDraftStore = create<AdDraftState>((set, get) => ({
   status: 'idle',
   editShortLink: null,
@@ -275,7 +292,7 @@ export const useAdDraftStore = create<AdDraftState>((set, get) => ({
       const value = await AsyncStorage.getItem(key);
       if (value === null) {
         if (shortLink) {
-          const editState = mapEditMedia(await getAdDetails(shortLink));
+          const editState = mapEditMedia(await getEditAdDetails(shortLink));
           set({ ...editState, editShortLink: shortLink, status: 'ready' });
           await persistDraft(
             key,
@@ -349,7 +366,7 @@ export const useAdDraftStore = create<AdDraftState>((set, get) => ({
       };
       if (shortLink && !details.locationResolved) {
         if (details.locationSelection == null) {
-          const remoteLocation = mapAdLocation(await getAdDetails(shortLink));
+          const remoteLocation = mapAdLocation(await getEditAdDetails(shortLink));
           details = {
             ...details,
             locationId: remoteLocation.locationId ?? details.locationId,

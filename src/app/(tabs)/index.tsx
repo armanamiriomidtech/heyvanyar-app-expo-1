@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { router } from 'expo-router';
+import { router, useNavigation } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -45,6 +45,9 @@ export default function HomeScreen() {
   const scheme = useColorScheme();
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
   const { height } = useWindowDimensions();
+  const navigation = useNavigation<{
+    addListener: (event: 'tabPress', listener: () => void) => () => void;
+  }>();
   const [searchText, setSearchText] = useState('');
   const [suggestionQuery, setSuggestionQuery] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -173,6 +176,48 @@ export default function HomeScreen() {
     setSelectedCategory(null);
     setActiveCategoryId(null);
   };
+
+  const handleHomeTabPress = useCallback(() => {
+    listRef.current?.scrollToOffset({ offset: 0, animated: true });
+
+    const hasHomeFilters =
+      Boolean(searchText.trim()) ||
+      Boolean(suggestionQuery) ||
+      showSuggestions ||
+      activeFilter !== null ||
+      selectedCategory !== null ||
+      activeCategoryId !== null ||
+      showLocationPicker ||
+      locationSelection.length > 0 ||
+      selectedLocationIds.length > 0;
+    if (!hasHomeFilters) return;
+
+    Keyboard.dismiss();
+    setSearchText('');
+    setSuggestionQuery('');
+    setShowSuggestions(false);
+    setActiveFilter(null);
+    setSelectedCategory(null);
+    setActiveCategoryId(null);
+    setShowLocationPicker(false);
+    setLocationSelection([]);
+    setSelectedLocationIds([]);
+  }, [
+    activeCategoryId,
+    activeFilter,
+    locationSelection.length,
+    searchText,
+    selectedCategory,
+    selectedLocationIds.length,
+    showLocationPicker,
+    showSuggestions,
+    suggestionQuery,
+  ]);
+
+  useEffect(
+    () => navigation.addListener('tabPress', handleHomeTabPress),
+    [handleHomeTabPress, navigation],
+  );
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>

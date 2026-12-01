@@ -42,6 +42,7 @@ export default function AdStageThreeScreen() {
   const setDetails = useAdDraftStore((state) => state.setDetails);
   const clearDraft = useAdDraftStore((state) => state.clearDraft);
   const [errorMessage, setErrorMessage] = useState('');
+  const [didAttemptPublish, setDidAttemptPublish] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const publishLock = useRef(false);
   const scheme = useColorScheme();
@@ -114,17 +115,17 @@ export default function AdStageThreeScreen() {
 
   const handlePublish = async () => {
     if (publishLock.current || isPublishing) return;
+    setDidAttemptPublish(true);
+    if (!isPublishReady) return;
+
     const draft = useAdDraftStore.getState();
+    if (!hasCoordinates(draft.details)) return;
     const validPhotos = draft.photos.every(
       (photo) => photo.status === 'uploaded' && photo.id !== undefined,
     );
     const validVideo =
       !draft.video ||
       (draft.video.status === 'uploaded' && Boolean(draft.video.storedName));
-    if (!hasCoordinates(draft.details)) {
-      setErrorMessage(strings.tabs.adCoordinatesRequired);
-      return;
-    }
     if (
       !draft.category ||
       (shortLink && draft.editShortLink !== shortLink) ||
@@ -167,16 +168,16 @@ export default function AdStageThreeScreen() {
         activeChat: draft.activeChat,
         showMobile: draft.showMobile,
       };
+      let publishedShortLink: string;
       if (shortLink) {
         await updateAd(shortLink, request);
+        publishedShortLink = shortLink;
       } else {
-        await createAd(request);
+        publishedShortLink = await createAd(request);
       }
 
       await queryClient.invalidateQueries({ queryKey: ['my-ads'] });
-      if (shortLink) {
-        await queryClient.invalidateQueries({ queryKey: ['my-ad', shortLink] });
-      }
+      await queryClient.invalidateQueries({ queryKey: ['my-ad', publishedShortLink] });
 
       try {
         const media = await clearDraft();
@@ -195,7 +196,10 @@ export default function AdStageThreeScreen() {
         Alert.alert(strings.tabs.adPublishCleanupError);
       }
 
-      router.replace('/my-ads');
+      router.replace({
+        pathname: '/my-ads/[shortLink]',
+        params: { shortLink: publishedShortLink },
+      });
     } catch (error) {
       if (error instanceof HttpError && error.status === 401) {
         router.replace({
@@ -253,7 +257,17 @@ export default function AdStageThreeScreen() {
           {shortLink ? strings.tabs.editAdDetailsTitle : strings.tabs.adStageThreeTitle}
         </Text>
 
-        {details.locationId == null ? (
+        {didAttemptPublish && !category ? (
+          <Text style={[styles.error, { color: colors.error }]}>
+            {strings.tabs.categoryRequired}
+          </Text>
+        ) : null}
+        {didAttemptPublish && !isDetailsValid ? (
+          <Text style={[styles.error, { color: colors.error }]}>
+            {strings.tabs.adDetailsRequired}
+          </Text>
+        ) : null}
+        {didAttemptPublish && details.locationId == null ? (
           <Text style={[styles.error, { color: colors.error }]}>
             {strings.tabs.adLocationRequired}
           </Text>
@@ -282,11 +296,11 @@ export default function AdStageThreeScreen() {
           }}
           textColor={colors.text}
         />
-        {/* {!hasCoordinates(details) && (
+        {didAttemptPublish && !hasCoordinates(details) ? (
           <Text style={[styles.error, { color: colors.error }]}>
             {strings.tabs.adCoordinatesRequired}
           </Text>
-        )} */}
+        ) : null}
 
         <View style={[styles.optionRow, { backgroundColor: colors.backgroundElement }]}>
           <Text style={[styles.optionLabel, { color: colors.text }]}>
@@ -316,7 +330,7 @@ export default function AdStageThreeScreen() {
           />
         </View>
 
-        {!hasContactOption ? (
+        {didAttemptPublish && !hasContactOption ? (
           <Text style={[styles.error, { color: colors.error }]}>{strings.tabs.contactOptionRequired}</Text>
         ) : null}
         {!isMediaReady ? (
@@ -353,15 +367,15 @@ export default function AdStageThreeScreen() {
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityState={{ disabled: isPublishing || !isPublishReady }}
-          disabled={isPublishing || !isPublishReady}
+          accessibilityState={{ disabled: isPublishing }}
+          disabled={isPublishing}
           onPress={() => void handlePublish()}
           style={({ pressed }) => [
             styles.footerButton,
             styles.footerPrimaryButton,
             { backgroundColor: colors.primary },
             pressed && !isPublishing ? styles.pressed : null,
-            isPublishing || !isPublishReady ? styles.disabled : null,
+            isPublishing ? styles.disabled : null,
           ]}>
           {isPublishing ? (
             <ActivityIndicator color={colors.onPrimary} />

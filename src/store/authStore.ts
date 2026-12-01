@@ -22,6 +22,7 @@ const authSessionSchema = z.union([
 export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
 export type AuthSession = z.infer<typeof authSessionSchema>;
 export type PostLoginRoute =
+  | '/(tabs)/profile'
   | '/(tabs)/ads'
   | '/(tabs)/bookmarks'
   | '/(tabs)/chat'

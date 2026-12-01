@@ -5,8 +5,12 @@ const userIdSchema = z.union([z.string(), z.number().int()]);
 export const chatMessageSchema = z
   .object({
     _id: z.string(),
+    pvId: z.string().optional(),
     senderId: userIdSchema,
     type: z.enum(['text', 'image', 'video', 'audio', 'file']).optional(),
+    isEdited: z.boolean().optional(),
+    editedAt: z.string().optional(),
+    deletedByUserAt: z.string().optional(),
     content: z
       .object({
         text: z.string().optional(),
@@ -96,7 +100,16 @@ export const chatPvHeaderSchema = z
         family: z.string().optional(),
       })
       .passthrough(),
-    isDeletedByMe: z.boolean(),
+    deleteInfo: z
+      .object({
+        isDeletedByMe: z.boolean(),
+        deletedByMeAt: z.string().nullable(),
+        isDeletedByPeer: z.boolean(),
+        deletedByPeerAt: z.string().nullable(),
+      })
+      .nullable()
+      .optional(),
+    isDeletedByMe: z.boolean().optional(),
   })
   .passthrough();
 
@@ -106,6 +119,15 @@ export const chatDeleteInfoSchema = z.object({
   isDeletedByPeer: z.boolean(),
   deletedByPeerAt: z.string().nullable(),
 });
+
+export const chatBlockStatusSchema = z
+  .object({
+    pvId: z.string(),
+    isBlocked: z.boolean(),
+    blockedByMe: z.boolean(),
+    blockedByPeer: z.boolean(),
+  })
+  .passthrough();
 
 export const chatMessagesResponseSchema = z
   .object({
@@ -121,3 +143,4 @@ export type ChatMessage = z.infer<typeof chatMessageSchema>;
 export type ChatPv = z.infer<typeof chatPvSchema>;
 export type ChatPvHeader = z.infer<typeof chatPvHeaderSchema>;
 export type ChatDeleteInfo = z.infer<typeof chatDeleteInfoSchema>;
+export type ChatBlockStatus = z.infer<typeof chatBlockStatusSchema>;
