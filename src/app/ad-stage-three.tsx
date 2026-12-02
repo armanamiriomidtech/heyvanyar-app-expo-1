@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -30,7 +30,6 @@ export default function AdStageThreeScreen() {
   const shortLink = Array.isArray(rawShortLink) ? rawShortLink[0] : rawShortLink;
   const queryClient = useQueryClient();
   const draftStatus = useAdDraftStore((state) => state.status);
-  const editShortLink = useAdDraftStore((state) => state.editShortLink);
   const category = useAdDraftStore((state) => state.category);
   const details = useAdDraftStore((state) => state.details);
   const photos = useAdDraftStore((state) => state.photos);
@@ -48,17 +47,41 @@ export default function AdStageThreeScreen() {
   const scheme = useColorScheme();
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
 
-  useEffect(() => {
-    const needsHydration =
-      draftStatus === 'idle' ||
-      (draftStatus === 'ready' &&
-        (shortLink ? editShortLink !== shortLink : editShortLink !== null));
-    if (needsHydration) {
-      void hydrate(shortLink).catch((error: unknown) =>
-        setErrorMessage(getAuthErrorMessage(error, strings.tabs.draftRestoreError)),
-      );
-    }
-  }, [draftStatus, editShortLink, hydrate, shortLink]);
+  useFocusEffect(
+    useCallback(() => {
+      let isFocused = true;
+      let controller: AbortController | null = null;
+      const checkHydration = () => {
+        const draft = useAdDraftStore.getState();
+        const needsHydration =
+          draft.status === 'idle' ||
+          (draft.status === 'ready' &&
+            (shortLink ? draft.editShortLink !== shortLink : draft.editShortLink !== null));
+        if (!needsHydration || controller) return;
+
+        const requestController = new AbortController();
+        controller = requestController;
+        void hydrate(shortLink, requestController.signal)
+          .catch((error: unknown) => {
+            if (isFocused && !requestController.signal.aborted) {
+              setErrorMessage(getAuthErrorMessage(error, strings.tabs.draftRestoreError));
+            }
+          })
+          .finally(() => {
+            if (controller === requestController) controller = null;
+            checkHydration();
+          });
+      };
+      const unsubscribe = useAdDraftStore.subscribe(checkHydration);
+      checkHydration();
+
+      return () => {
+        isFocused = false;
+        unsubscribe();
+        controller?.abort();
+      };
+    }, [hydrate, shortLink]),
+  );
 
   const hasUnreadyPhoto = photos.some(
     (photo) => photo.status !== 'uploaded' || photo.id === undefined,
@@ -168,16 +191,19 @@ export default function AdStageThreeScreen() {
         activeChat: draft.activeChat,
         showMobile: draft.showMobile,
       };
-      let publishedShortLink: string;
+      let publishedShortLink: string | null;
       if (shortLink) {
         await updateAd(shortLink, request);
         publishedShortLink = shortLink;
       } else {
-        publishedShortLink = await createAd(request);
+        const createdAd = await createAd(request);
+        publishedShortLink = createdAd.shortLink ?? null;
       }
 
       await queryClient.invalidateQueries({ queryKey: ['my-ads'] });
-      await queryClient.invalidateQueries({ queryKey: ['my-ad', publishedShortLink] });
+      if (publishedShortLink) {
+        await queryClient.invalidateQueries({ queryKey: ['my-ad', publishedShortLink] });
+      }
 
       try {
         const media = await clearDraft();
@@ -196,10 +222,14 @@ export default function AdStageThreeScreen() {
         Alert.alert(strings.tabs.adPublishCleanupError);
       }
 
-      router.replace({
-        pathname: '/my-ads/[shortLink]',
-        params: { shortLink: publishedShortLink },
-      });
+      if (publishedShortLink) {
+        router.replace({
+          pathname: '/my-ads/[shortLink]',
+          params: { shortLink: publishedShortLink },
+        });
+      } else {
+        router.replace('/my-ads');
+      }
     } catch (error) {
       if (error instanceof HttpError && error.status === 401) {
         router.replace({
@@ -353,7 +383,7 @@ export default function AdStageThreeScreen() {
             router.replace(
               shortLink
                 ? { pathname: '/ad-stage-two', params: { shortLink } }
-                : '/ad-stage-two',
+                : { pathname: '/ad-stage-two', params: { shortLink: '' } },
             )
           }
           style={({ pressed }) => [

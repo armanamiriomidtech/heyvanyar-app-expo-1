@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -10,7 +11,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { SymbolView } from 'expo-symbols';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -37,7 +38,6 @@ export default function AdsScreen() {
   const shortLink = Array.isArray(rawShortLink) ? rawShortLink[0] : rawShortLink;
   const authStatus = useAuthStore((state) => state.status);
   const draftStatus = useAdDraftStore((state) => state.status);
-  const editShortLink = useAdDraftStore((state) => state.editShortLink);
   const photos = useAdDraftStore((state) => state.photos);
   const video = useAdDraftStore((state) => state.video);
   const category = useAdDraftStore((state) => state.category);
@@ -53,6 +53,12 @@ export default function AdsScreen() {
   const setDetails = useAdDraftStore((state) => state.setDetails);
   const [errorMessage, setErrorMessage] = useState('');
   const [isPicking, setIsPicking] = useState(false);
+  const [selectedPhoto, setSelectedPhoto] = useState<DraftPhoto | null>(null);
+  const [isSendingSelectedPhoto, setIsSendingSelectedPhoto] = useState(false);
+  const [photoPreviewError, setPhotoPreviewError] = useState('');
+  const [selectedVideo, setSelectedVideo] = useState<DraftVideo | null>(null);
+  const [isSendingSelectedVideo, setIsSendingSelectedVideo] = useState(false);
+  const [videoPreviewError, setVideoPreviewError] = useState('');
   const [isCategoryPickerVisible, setIsCategoryPickerVisible] = useState(false);
   const [didAttemptContinue, setDidAttemptContinue] = useState(false);
   const uploadControllers = useRef(new Map<string, AbortController>());
@@ -67,17 +73,42 @@ export default function AdsScreen() {
     }
   }, [authStatus]);
 
-  useEffect(() => {
-    const needsHydration =
-      draftStatus === 'idle' ||
-      (draftStatus === 'ready' &&
-        (shortLink ? editShortLink !== shortLink : editShortLink !== null));
-    if (authStatus === 'authenticated' && needsHydration) {
-      void hydrate(shortLink).catch((error: unknown) => {
-        setErrorMessage(getAuthErrorMessage(error, strings.tabs.draftRestoreError));
-      });
-    }
-  }, [authStatus, draftStatus, editShortLink, hydrate, shortLink]);
+  useFocusEffect(
+    useCallback(() => {
+      if (authStatus !== 'authenticated') return;
+
+      let isFocused = true;
+      let controller: AbortController | null = null;
+      const checkHydration = () => {
+        const draft = useAdDraftStore.getState();
+        const needsHydration =
+          draft.status === 'idle' ||
+          (draft.status === 'ready' &&
+            (shortLink ? draft.editShortLink !== shortLink : draft.editShortLink !== null));
+        if (!needsHydration || controller) return;
+
+        const requestController = new AbortController();
+        controller = requestController;
+        void hydrate(shortLink, requestController.signal)
+          .catch((error: unknown) => {
+            if (isFocused && !requestController.signal.aborted) {
+              setErrorMessage(getAuthErrorMessage(error, strings.tabs.draftRestoreError));
+            }
+          })
+          .finally(() => {
+            if (controller === requestController) controller = null;
+            checkHydration();
+          });
+      };
+      const unsubscribe = useAdDraftStore.subscribe(checkHydration);
+      checkHydration();
+      return () => {
+        isFocused = false;
+        unsubscribe();
+        controller?.abort();
+      };
+    }, [authStatus, hydrate, shortLink]),
+  );
 
   const setUploadError = useCallback((error: unknown) => {
     setErrorMessage(getAuthErrorMessage(error, strings.tabs.mediaUploadFailed));
@@ -89,7 +120,7 @@ export default function AdsScreen() {
         uploadControllers.current.has(photo.key) ||
         !useAdDraftStore.getState().photos.some((item) => item.key === photo.key)
       ) {
-        return;
+        return false;
       }
       const controller = new AbortController();
       uploadControllers.current.set(photo.key, controller);
@@ -103,21 +134,23 @@ export default function AdsScreen() {
             controller.signal,
           );
         } catch (error) {
-          if (controller.signal.aborted) return;
+          if (controller.signal.aborted) return false;
           try {
             await updatePhoto(photo.key, { status: 'failed' });
           } catch (storageError) {
             setUploadError(storageError);
           }
           setUploadError(error);
-          return;
+          return false;
         }
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted) return false;
         try {
           await updatePhoto(photo.key, { id: result.id, status: 'uploaded' });
         } catch (error) {
           setUploadError(error);
+          return false;
         }
+        return true;
       } finally {
         if (uploadControllers.current.get(photo.key) === controller) {
           uploadControllers.current.delete(photo.key);
@@ -133,7 +166,7 @@ export default function AdsScreen() {
         uploadControllers.current.has(draftVideo.key) ||
         useAdDraftStore.getState().video?.key !== draftVideo.key
       ) {
-        return;
+        return false;
       }
       const controller = new AbortController();
       uploadControllers.current.set(draftVideo.key, controller);
@@ -147,7 +180,7 @@ export default function AdsScreen() {
             controller.signal,
           );
         } catch (error) {
-          if (controller.signal.aborted) return;
+          if (controller.signal.aborted) return false;
           const currentVideo = useAdDraftStore.getState().video;
           if (currentVideo?.key === draftVideo.key) {
             try {
@@ -157,9 +190,9 @@ export default function AdsScreen() {
             }
           }
           setUploadError(error);
-          return;
+          return false;
         }
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted) return false;
         const currentVideo = useAdDraftStore.getState().video;
         if (currentVideo?.key === draftVideo.key) {
           try {
@@ -170,8 +203,11 @@ export default function AdsScreen() {
             });
           } catch (error) {
             setUploadError(error);
+            return false;
           }
+          return true;
         }
+        return false;
       } finally {
         if (uploadControllers.current.get(draftVideo.key) === controller) {
           uploadControllers.current.delete(draftVideo.key);
@@ -194,7 +230,7 @@ export default function AdsScreen() {
     router.push(
       shortLink
         ? { pathname: '/ad-stage-two', params: { shortLink } }
-        : '/ad-stage-two',
+        : { pathname: '/ad-stage-two', params: { shortLink: '' } },
     );
   };
 
@@ -212,30 +248,94 @@ export default function AdsScreen() {
       if (!(await requestMediaPermission())) return;
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        allowsEditing: Platform.OS !== 'web',
+        allowsEditing: false,
         quality: 1,
       });
       if (result.canceled) return;
 
-      const key = createMediaKey();
-      const stored = await savePickedMedia(result.assets[0], key);
-      const photo: DraftPhoto = { ...stored, status: 'pending' };
-      try {
-        await addPhoto(photo);
-      } catch (error) {
-        try {
-          await removePhotoFromDraft(key);
-        } catch (storageError) {
-          setUploadError(storageError);
-        }
-        await deleteStoredMedia(stored.key, stored.uri);
-        throw error;
-      }
+      const asset = result.assets[0];
+      if (!asset) throw new Error(strings.auth.invalidResponse);
+      const stored = await savePickedMedia(asset, createMediaKey());
+      setPhotoPreviewError('');
+      setSelectedPhoto({ ...stored, status: 'pending' });
     } catch (error) {
       setUploadError(error);
     } finally {
       pickerLock.current = false;
       setIsPicking(false);
+    }
+  };
+
+  const handleEditSelectedPhoto = async () => {
+    if (!selectedPhoto || pickerLock.current || Platform.OS === 'web') return;
+    pickerLock.current = true;
+    setIsPicking(true);
+    setPhotoPreviewError('');
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        allowsMultipleSelection: false,
+        quality: 1,
+      });
+      if (result.canceled) return;
+
+      const asset = result.assets[0];
+      if (!asset) throw new Error(strings.auth.invalidResponse);
+      const editedPhoto = await savePickedMedia(asset, createMediaKey());
+      const previousPhoto = selectedPhoto;
+      setSelectedPhoto({ ...editedPhoto, status: 'pending' });
+      if (!useAdDraftStore.getState().photos.some((photo) => photo.key === previousPhoto.key)) {
+        await deleteStoredMedia(previousPhoto.key, previousPhoto.uri);
+      }
+    } catch (error) {
+      setPhotoPreviewError(getAuthErrorMessage(error, strings.tabs.mediaUploadFailed));
+    } finally {
+      pickerLock.current = false;
+      setIsPicking(false);
+    }
+  };
+
+  const handleClosePhotoPreview = async () => {
+    if (!selectedPhoto || isSendingSelectedPhoto || isPicking) return;
+    const photo = selectedPhoto;
+    setSelectedPhoto(null);
+    setPhotoPreviewError('');
+    if (!useAdDraftStore.getState().photos.some((item) => item.key === photo.key)) {
+      try {
+        await deleteStoredMedia(photo.key, photo.uri);
+      } catch (error) {
+        setUploadError(error);
+      }
+    }
+  };
+
+  const handleSendSelectedPhoto = async () => {
+    if (!selectedPhoto || isSendingSelectedPhoto || isPicking) return;
+    setIsSendingSelectedPhoto(true);
+    setPhotoPreviewError('');
+    try {
+      const existingPhoto = useAdDraftStore
+        .getState()
+        .photos.find((photo) => photo.key === selectedPhoto.key);
+      if (existingPhoto) {
+        await updatePhoto(selectedPhoto.key, { status: 'uploading' });
+      } else {
+        await addPhoto({ ...selectedPhoto, status: 'uploading' });
+      }
+      const didUpload = await startPhotoUpload({
+        ...selectedPhoto,
+        status: 'uploading',
+      });
+      const currentPhoto = useAdDraftStore
+        .getState()
+        .photos.find((photo) => photo.key === selectedPhoto.key);
+      if (didUpload || currentPhoto?.status === 'uploaded') setSelectedPhoto(null);
+      else setPhotoPreviewError(strings.tabs.mediaUploadFailed);
+    } catch (error) {
+      setPhotoPreviewError(getAuthErrorMessage(error, strings.tabs.mediaUploadFailed));
+    } finally {
+      setIsSendingSelectedPhoto(false);
     }
   };
 
@@ -252,33 +352,63 @@ export default function AdsScreen() {
       });
       if (result.canceled) return;
 
-      const previousVideo = useAdDraftStore.getState().video;
-      if (previousVideo) uploadControllers.current.get(previousVideo.key)?.abort();
-
-      const key = createMediaKey();
-      const stored = await savePickedMedia(result.assets[0], key);
-      const newVideo: DraftVideo = { ...stored, status: 'uploading' };
-      try {
-        await setVideo(newVideo);
-      } catch (error) {
-        try {
-          await setVideo(previousVideo);
-        } catch (storageError) {
-          setUploadError(storageError);
-        }
-        await deleteStoredMedia(stored.key, stored.uri);
-        throw error;
-      }
-
-      void startVideoUpload(newVideo);
-      if (previousVideo && !previousVideo.remote) {
-        void deleteStoredMedia(previousVideo.key, previousVideo.uri).catch(setUploadError);
-      }
+      const asset = result.assets[0];
+      if (!asset) throw new Error(strings.auth.invalidResponse);
+      const stored = await savePickedMedia(asset, createMediaKey());
+      setVideoPreviewError('');
+      setSelectedVideo({ ...stored, status: 'pending' });
     } catch (error) {
       setUploadError(error);
     } finally {
       pickerLock.current = false;
       setIsPicking(false);
+    }
+  };
+
+  const handleCloseVideoPreview = async () => {
+    if (!selectedVideo || isSendingSelectedVideo || isPicking) return;
+    const pendingVideo = selectedVideo;
+    setSelectedVideo(null);
+    setVideoPreviewError('');
+    if (useAdDraftStore.getState().video?.key !== pendingVideo.key) {
+      try {
+        await deleteStoredMedia(pendingVideo.key, pendingVideo.uri);
+      } catch (error) {
+        setUploadError(error);
+      }
+    }
+  };
+
+  const handleSendSelectedVideo = async () => {
+    if (!selectedVideo || isSendingSelectedVideo || isPicking) return;
+    setIsSendingSelectedVideo(true);
+    setVideoPreviewError('');
+    const previousVideo = useAdDraftStore.getState().video;
+    try {
+      if (previousVideo?.key !== selectedVideo.key) {
+        if (previousVideo) uploadControllers.current.get(previousVideo.key)?.abort();
+      }
+      await setVideo({ ...selectedVideo, status: 'uploading' });
+      const didUpload = await startVideoUpload({
+        ...selectedVideo,
+        status: 'uploading',
+      });
+      const currentVideo = useAdDraftStore.getState().video;
+      if (
+        didUpload ||
+        (currentVideo?.key === selectedVideo.key && currentVideo.status === 'uploaded')
+      ) {
+        setSelectedVideo(null);
+        if (previousVideo && !previousVideo.remote && previousVideo.key !== selectedVideo.key) {
+          await deleteStoredMedia(previousVideo.key, previousVideo.uri).catch(setUploadError);
+        }
+      } else {
+        setVideoPreviewError(strings.tabs.mediaUploadFailed);
+      }
+    } catch (error) {
+      setVideoPreviewError(getAuthErrorMessage(error, strings.tabs.mediaUploadFailed));
+    } finally {
+      setIsSendingSelectedVideo(false);
     }
   };
 
@@ -309,6 +439,12 @@ export default function AdsScreen() {
     uploadControllers.current.forEach((controller) => controller.abort());
     uploadControllers.current.clear();
     setErrorMessage('');
+    if (selectedPhoto && !isSendingSelectedPhoto) {
+      await handleClosePhotoPreview();
+    }
+    if (selectedVideo && !isSendingSelectedVideo) {
+      await handleCloseVideoPreview();
+    }
     try {
       const draft = await clearDraft();
       const cleanupResults = await Promise.allSettled([
@@ -706,6 +842,99 @@ export default function AdsScreen() {
         </View>
       </ScrollView>
 
+      <Modal
+        animationType="fade"
+        onRequestClose={() =>
+          selectedPhoto
+            ? void handleClosePhotoPreview()
+            : void handleCloseVideoPreview()
+        }
+        statusBarTranslucent
+        visible={selectedPhoto !== null || selectedVideo !== null}>
+        <SafeAreaView style={[styles.photoPreviewModal, { backgroundColor: colors.background }]}>
+          <View style={styles.photoPreviewHeader}>
+            <Text style={[styles.photoPreviewTitle, { color: colors.text }]}>
+              {strings.tabs.photoPreviewTitle}
+            </Text>
+            <Pressable
+              accessibilityLabel={strings.tabs.closePhotoPreview}
+              accessibilityRole="button"
+              disabled={isSendingSelectedPhoto || isSendingSelectedVideo || isPicking}
+              hitSlop={10}
+              onPress={() => void handleClosePhotoPreview()}
+              style={styles.photoPreviewClose}>
+              <SymbolView
+                name={{ ios: 'xmark', android: 'close', web: 'close' }}
+                size={22}
+                tintColor={colors.text}
+              />
+            </Pressable>
+          </View>
+          {selectedPhoto ? (
+            <Image
+              resizeMode="contain"
+              source={{ uri: selectedPhoto.previewUri }}
+              style={styles.photoPreviewImage}
+            />
+          ) : selectedVideo ? (
+            <View style={styles.videoPreviewFrame}>
+              <AdVideoPreview height={300} uri={selectedVideo.previewUri} />
+            </View>
+          ) : null}
+          {photoPreviewError || videoPreviewError ? (
+            <Text
+              accessibilityRole="alert"
+              style={[styles.photoPreviewError, { color: colors.error }]}>
+              {photoPreviewError || videoPreviewError}
+            </Text>
+          ) : null}
+          <View style={styles.photoPreviewActions}>
+            {selectedPhoto && Platform.OS !== 'web' ? (
+              <Pressable
+                accessibilityRole="button"
+                disabled={isPicking || isSendingSelectedPhoto || isSendingSelectedVideo}
+                onPress={() => void handleEditSelectedPhoto()}
+                style={({ pressed }) => [
+                  styles.photoPreviewButton,
+                  { backgroundColor: colors.backgroundElement },
+                  isPicking || isSendingSelectedPhoto || isSendingSelectedVideo
+                    ? styles.disabled
+                    : null,
+                  pressed ? styles.pressed : null,
+                ]}>
+                {isPicking ? <ActivityIndicator size="small" color={colors.text} /> : null}
+                <Text style={[styles.photoPreviewButtonText, { color: colors.text }]}>
+                  {strings.tabs.editPhoto}
+                </Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              disabled={isSendingSelectedPhoto || isSendingSelectedVideo || isPicking}
+              onPress={() =>
+                selectedPhoto
+                  ? void handleSendSelectedPhoto()
+                  : void handleSendSelectedVideo()
+              }
+              style={({ pressed }) => [
+                styles.photoPreviewButton,
+                { backgroundColor: colors.primary },
+                isSendingSelectedPhoto || isSendingSelectedVideo || isPicking
+                  ? styles.disabled
+                  : null,
+                pressed ? styles.pressed : null,
+              ]}>
+              {isSendingSelectedPhoto || isSendingSelectedVideo ? (
+                <ActivityIndicator size="small" color={colors.onPrimary} />
+              ) : null}
+              <Text style={[styles.photoPreviewButtonText, { color: colors.onPrimary }]}>
+                {selectedPhoto ? strings.tabs.sendPhoto : strings.tabs.sendVideo}
+              </Text>
+            </Pressable>
+          </View>
+        </SafeAreaView>
+      </Modal>
+
       {errorMessage ? (
         <Text accessibilityRole="alert" style={[styles.error, { color: colors.error }]}>
           {errorMessage}
@@ -922,6 +1151,45 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     minHeight: 44,
   },
+  photoPreviewModal: { flex: 1, paddingHorizontal: Spacing.four },
+  photoPreviewHeader: {
+    alignItems: 'center',
+    flexDirection: 'row-reverse',
+    justifyContent: 'space-between',
+    minHeight: 56,
+  },
+  photoPreviewTitle: { fontSize: 17, fontWeight: '600' },
+  photoPreviewClose: {
+    alignItems: 'center',
+    height: 40,
+    justifyContent: 'center',
+    width: 40,
+  },
+  photoPreviewImage: { flex: 1, width: '100%' },
+  videoPreviewFrame: {
+    alignItems: 'center',
+    height: 300,
+    justifyContent: 'center',
+    marginHorizontal: -(Spacing.four - 4),
+    width: '100%',
+  },
+  photoPreviewError: { lineHeight: 22, paddingVertical: Spacing.two, textAlign: 'right' },
+  photoPreviewActions: {
+    flexDirection: 'row-reverse',
+    gap: Spacing.two,
+    paddingBottom: Spacing.three,
+    paddingTop: Spacing.two,
+  },
+  photoPreviewButton: {
+    alignItems: 'center',
+    borderRadius: 10,
+    flex: 1,
+    flexDirection: 'row',
+    gap: Spacing.two,
+    justifyContent: 'center',
+    minHeight: 48,
+  },
+  photoPreviewButtonText: { fontSize: 15, fontWeight: '500' },
   footerButton: {
     alignItems: 'center',
     borderRadius: 10,

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -10,7 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppText as Text } from '@/components/app-text';
@@ -31,7 +31,6 @@ export default function AdStageTwoScreen() {
   const { shortLink: rawShortLink } = useLocalSearchParams<{ shortLink?: string | string[] }>();
   const shortLink = Array.isArray(rawShortLink) ? rawShortLink[0] : rawShortLink;
   const draftStatus = useAdDraftStore((state) => state.status);
-  const editShortLink = useAdDraftStore((state) => state.editShortLink);
   const details = useAdDraftStore((state) => state.details);
   const hydrate = useAdDraftStore((state) => state.hydrate);
   const setDetails = useAdDraftStore((state) => state.setDetails);
@@ -60,17 +59,41 @@ export default function AdStageTwoScreen() {
     descriptionLength >= 10 &&
     descriptionLength <= 1000;
 
-  useEffect(() => {
-    const needsHydration =
-      draftStatus === 'idle' ||
-      (draftStatus === 'ready' &&
-        (shortLink ? editShortLink !== shortLink : editShortLink !== null));
-    if (needsHydration) {
-      void hydrate(shortLink).catch((error: unknown) =>
-        setErrorMessage(getAuthErrorMessage(error, strings.tabs.draftRestoreError)),
-      );
-    }
-  }, [draftStatus, editShortLink, hydrate, shortLink]);
+  useFocusEffect(
+    useCallback(() => {
+      let isFocused = true;
+      let controller: AbortController | null = null;
+      const checkHydration = () => {
+        const draft = useAdDraftStore.getState();
+        const needsHydration =
+          draft.status === 'idle' ||
+          (draft.status === 'ready' &&
+            (shortLink ? draft.editShortLink !== shortLink : draft.editShortLink !== null));
+        if (!needsHydration || controller) return;
+
+        const requestController = new AbortController();
+        controller = requestController;
+        void hydrate(shortLink, requestController.signal)
+          .catch((error: unknown) => {
+            if (isFocused && !requestController.signal.aborted) {
+              setErrorMessage(getAuthErrorMessage(error, strings.tabs.draftRestoreError));
+            }
+          })
+          .finally(() => {
+            if (controller === requestController) controller = null;
+            checkHydration();
+          });
+      };
+      const unsubscribe = useAdDraftStore.subscribe(checkHydration);
+      checkHydration();
+
+      return () => {
+        isFocused = false;
+        unsubscribe();
+        controller?.abort();
+      };
+    }, [hydrate, shortLink]),
+  );
 
   const updateDetails = (changes: Partial<DraftDetails>) => {
     setErrorMessage('');
@@ -140,7 +163,7 @@ export default function AdStageTwoScreen() {
     router.push(
       shortLink
         ? { pathname: '/ad-stage-three', params: { shortLink } }
-        : '/ad-stage-three',
+        : { pathname: '/ad-stage-three', params: { shortLink: '' } },
     );
   };
 
@@ -286,7 +309,7 @@ export default function AdStageTwoScreen() {
               router.replace(
                 shortLink
                   ? { pathname: '/(tabs)/ads', params: { shortLink } }
-                  : '/(tabs)/ads',
+                  : { pathname: '/(tabs)/ads', params: { shortLink: '' } },
               )
             }
             style={({ pressed }) => [

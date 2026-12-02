@@ -2,10 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { Redirect, router } from 'expo-router';
+import { Redirect, router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { VideoView, useVideoPlayer } from 'expo-video';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -48,6 +48,13 @@ import {
   type ChatMessage,
   type ChatPvHeader,
 } from '@/features/chat/types';
+import {
+  abortChatMediaController,
+  clearChatMediaController,
+  registerChatMediaController,
+  useChatMediaUploadStore,
+  type ChatMediaUpload,
+} from '@/features/chat/chatMediaUploadStore';
 import { getCurrentUser } from '@/features/profile/api';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { readAuthSession, useAuthStore } from '@/store/authStore';
@@ -75,10 +82,11 @@ async function sendUploadedMediaMessage(
   adShortLink: string,
   pvId: string | undefined,
   userId: number,
-  type: 'image' | 'video',
+  type: 'image',
   uploaded: Awaited<ReturnType<typeof uploadChatMedia>>,
   format: string,
   replyingTo: ChatMessage | null,
+  signal: AbortSignal,
 ): Promise<void> {
   const session = await readAuthSession();
   if (!session) throw new Error(strings.auth.sessionExpired);
@@ -93,9 +101,11 @@ async function sendUploadedMediaMessage(
         if (settled) return;
         settled = true;
         if (timeout) clearTimeout(timeout);
+        signal.removeEventListener('abort', handleAbort);
         if (error) reject(error);
         else resolve();
       };
+      const handleAbort = () => finish(new Error(strings.tabs.chatSendError));
       const send = () => {
         if (messageSent || settled) return;
         messageSent = true;
@@ -141,6 +151,11 @@ async function sendUploadedMediaMessage(
         }
       };
 
+      if (signal.aborted) {
+        handleAbort();
+        return;
+      }
+      signal.addEventListener('abort', handleAbort, { once: true });
       timeout = setTimeout(
         () => finish(new Error(strings.tabs.chatConnectionError)),
         15_000,
@@ -174,6 +189,10 @@ export default function ChatConversationScreen({
     enabled: status === 'authenticated',
     retry: false,
   });
+  const conversationKey = pvId ?? adShortLink;
+  const activeMediaUpload = useChatMediaUploadStore(
+    (state) => state.uploads[conversationKey] ?? null,
+  );
   const adQuery = useQuery({
     queryKey: ['chat-ad', adShortLink],
     queryFn: () => getAdDetails(adShortLink, false),
@@ -204,11 +223,22 @@ export default function ChatConversationScreen({
   const [isDeletePvConfirmationVisible, setIsDeletePvConfirmationVisible] = useState(false);
   const [isDeletingPv, setIsDeletingPv] = useState(false);
   const [pvDeleteError, setPvDeleteError] = useState('');
-  const [pendingUpload, setPendingUpload] = useState<{
-    uri: string;
-    type: 'image' | 'video';
-  } | null>(null);
   const [isUploadingMedia, setIsUploadingMedia] = useState(false);
+  const [isEditingSelectedImage, setIsEditingSelectedImage] = useState(false);
+  const [mediaPreviewError, setMediaPreviewError] = useState('');
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        const upload = useChatMediaUploadStore.getState().uploads[conversationKey];
+        if (upload?.status !== 'uploading') return;
+
+        abortChatMediaController(conversationKey);
+        useChatMediaUploadStore.getState().removeUpload(conversationKey);
+        setIsUploadingMedia(false);
+      },
+      [conversationKey],
+    ),
+  );
   const pickerLock = useRef(false);
   const socketRef = useRef<Socket | null>(null);
   const pvSocketRef = useRef<Socket | null>(null);
@@ -228,7 +258,8 @@ export default function ChatConversationScreen({
   const isConversationDeleted = isDeletedByMe || isDeletedByPeer;
   const isChatBlocked = chatBlockStatus?.isBlocked ?? false;
   const isComposerDisabled = !isConnected || isConversationDeleted || isChatBlocked;
-  const isMediaPickerDisabled = isComposerDisabled || isUploadingMedia;
+  const isMediaPickerDisabled =
+    isComposerDisabled || isUploadingMedia || activeMediaUpload !== null;
 
   useEffect(() => {
     if (status !== 'authenticated' || userId == null) return;
@@ -638,10 +669,11 @@ export default function ChatConversationScreen({
     );
   };
 
-  const pickAndUploadMedia = async (type: 'image' | 'video') => {
+  const pickAndUploadMedia = async (type: 'image') => {
     if (
       pickerLock.current ||
       isUploadingMedia ||
+      useChatMediaUploadStore.getState().uploads[conversationKey] !== undefined ||
       !isConnected ||
       userId == null ||
       isConversationDeletedRef.current ||
@@ -664,8 +696,8 @@ export default function ChatConversationScreen({
       }
 
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: [type === 'image' ? 'images' : 'videos'],
-        allowsEditing: type === 'image' && Platform.OS !== 'web',
+        mediaTypes: ['images'],
+        allowsEditing: false,
         allowsMultipleSelection: false,
       });
       if (result.canceled) return;
@@ -674,31 +706,18 @@ export default function ChatConversationScreen({
       if (!asset) throw new Error(strings.auth.invalidResponse);
       const mediaType =
         asset.type === 'video' || asset.mimeType?.startsWith('video/') ? 'video' : 'image';
-      setPendingUpload({ uri: asset.uri, type: mediaType });
       storedMedia = await savePickedMedia(asset, createMediaKey());
-      setPendingUpload({ uri: storedMedia.previewUri, type: mediaType });
-
-      const controller = new AbortController();
-      const uploaded = await uploadChatMedia(
-        storedMedia.key,
-        storedMedia.uri,
-        storedMedia.fileName,
-        mediaType,
-        controller.signal,
-      );
-      if (isConversationDeletedRef.current) return;
-      if (chatBlockStatusRef.current?.isBlocked) return;
-      await sendUploadedMediaMessage(
-        adShortLink,
-        pvId,
-        userId,
-        mediaType,
-        uploaded,
-        asset.mimeType?.split('/')[1] ?? mediaType,
+      const format = asset.mimeType?.split('/')[1] ?? mediaType;
+      if (isConversationDeletedRef.current || chatBlockStatusRef.current?.isBlocked) return;
+      setMediaPreviewError('');
+      useChatMediaUploadStore.getState().setUpload(conversationKey, {
+        media: storedMedia,
+        type: mediaType,
+        format,
+        status: 'preview',
         replyingTo,
-      );
-      setReplyingTo(null);
-      setSelectedMessage(null);
+      });
+      storedMedia = null;
     } catch (error) {
       setSendError(getAuthErrorMessage(error, strings.tabs.chatSendError));
     } finally {
@@ -709,9 +728,177 @@ export default function ChatConversationScreen({
           setSendError(getAuthErrorMessage(error, strings.tabs.chatSendError));
         }
       }
-      setPendingUpload(null);
       setIsUploadingMedia(false);
       pickerLock.current = false;
+    }
+  };
+
+  const handleCloseSelectedMedia = async () => {
+    const upload = useChatMediaUploadStore.getState().uploads[conversationKey];
+    if (!upload || isEditingSelectedImage) return;
+    const wasUploading = upload.status === 'uploading';
+    const controllerWasAborted = wasUploading
+      ? abortChatMediaController(conversationKey)
+      : false;
+    useChatMediaUploadStore.getState().removeUpload(conversationKey);
+    setMediaPreviewError('');
+    if (!wasUploading || !controllerWasAborted) {
+      try {
+        await deleteStoredMedia(upload.media.key, upload.media.uri);
+      } catch (error) {
+        setSendError(getAuthErrorMessage(error, strings.tabs.chatSendError));
+      }
+    }
+  };
+
+  const handleEditSelectedImage = async () => {
+    const upload = useChatMediaUploadStore.getState().uploads[conversationKey];
+    if (
+      !upload ||
+      upload.type !== 'image' ||
+      upload.status === 'uploading' ||
+      isUploadingMedia ||
+      pickerLock.current ||
+      isEditingSelectedImage ||
+      Platform.OS === 'web'
+    ) {
+      return;
+    }
+    pickerLock.current = true;
+    setIsEditingSelectedImage(true);
+    setMediaPreviewError('');
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        allowsMultipleSelection: false,
+        quality: 1,
+      });
+      if (result.canceled) return;
+
+      const asset = result.assets[0];
+      if (!asset) throw new Error(strings.auth.invalidResponse);
+      const media = await savePickedMedia(asset, createMediaKey());
+      useChatMediaUploadStore.getState().updateUpload(conversationKey, {
+        media,
+        format: asset.mimeType?.split('/')[1] ?? 'image',
+        status: 'preview',
+        error: '',
+      });
+      await deleteStoredMedia(upload.media.key, upload.media.uri);
+    } catch (error) {
+      setMediaPreviewError(getAuthErrorMessage(error, strings.tabs.chatSendError));
+    } finally {
+      pickerLock.current = false;
+      setIsEditingSelectedImage(false);
+    }
+  };
+
+  const handleSendSelectedMedia = async () => {
+    const upload = useChatMediaUploadStore.getState().uploads[conversationKey];
+    if (upload?.type === 'video') {
+      await handleCloseSelectedMedia();
+      return;
+    }
+    if (
+      !upload ||
+      upload.status === 'uploading' ||
+      isEditingSelectedImage ||
+      isUploadingMedia ||
+      !isConnected ||
+      userId == null ||
+      isConversationDeletedRef.current ||
+      isChatBlocked ||
+      chatBlockStatusRef.current?.isBlocked
+    ) {
+      return;
+    }
+    setIsUploadingMedia(true);
+    setMediaPreviewError('');
+    const controller = new AbortController();
+    registerChatMediaController(conversationKey, controller);
+    useChatMediaUploadStore.getState().updateUpload(conversationKey, {
+      status: 'uploading',
+      error: '',
+    });
+    let shouldDeleteStoredMedia = false;
+    try {
+      const uploaded = await uploadChatMedia(
+        upload.media.key,
+        upload.media.uri,
+        upload.media.fileName,
+        upload.type,
+        controller.signal,
+      );
+      if (controller.signal.aborted) {
+        shouldDeleteStoredMedia = true;
+        const currentUpload = useChatMediaUploadStore.getState().uploads[conversationKey];
+        if (currentUpload?.media.key === upload.media.key) {
+          useChatMediaUploadStore.getState().removeUpload(conversationKey);
+        }
+        return;
+      }
+      if (isConversationDeletedRef.current || chatBlockStatusRef.current?.isBlocked) {
+        throw new Error(strings.tabs.chatSendError);
+      }
+      await sendUploadedMediaMessage(
+        adShortLink,
+        pvId,
+        userId,
+        upload.type,
+        uploaded,
+        upload.format,
+        upload.replyingTo,
+        controller.signal,
+      );
+      if (controller.signal.aborted) {
+        shouldDeleteStoredMedia = true;
+        const currentUpload = useChatMediaUploadStore.getState().uploads[conversationKey];
+        if (currentUpload?.media.key === upload.media.key) {
+          useChatMediaUploadStore.getState().removeUpload(conversationKey);
+        }
+        return;
+      }
+      shouldDeleteStoredMedia = true;
+      if (socketRef.current?.connected) {
+        historyRetryRef.current?.();
+        setReplyingTo(null);
+        setSelectedMessage(null);
+      }
+      const currentUpload = useChatMediaUploadStore.getState().uploads[conversationKey];
+      if (currentUpload?.media.key === upload.media.key) {
+        useChatMediaUploadStore.getState().removeUpload(conversationKey);
+      }
+    } catch (error) {
+      if (controller.signal.aborted) {
+        shouldDeleteStoredMedia = true;
+        const currentUpload = useChatMediaUploadStore.getState().uploads[conversationKey];
+        if (currentUpload?.media.key === upload.media.key) {
+          useChatMediaUploadStore.getState().removeUpload(conversationKey);
+        }
+      } else {
+        const message = getAuthErrorMessage(error, strings.tabs.chatSendError);
+        const currentUpload = useChatMediaUploadStore.getState().uploads[conversationKey];
+        if (currentUpload?.media.key === upload.media.key) {
+          useChatMediaUploadStore.getState().updateUpload(conversationKey, {
+            status: 'failed',
+            error: message,
+          });
+          if (socketRef.current) setSendError(message);
+        }
+      }
+    } finally {
+      clearChatMediaController(conversationKey, controller);
+      if (shouldDeleteStoredMedia) {
+        try {
+          await deleteStoredMedia(upload.media.key, upload.media.uri);
+        } catch (error) {
+          if (socketRef.current) {
+            setSendError(getAuthErrorMessage(error, strings.tabs.chatSendError));
+          }
+        }
+      }
+      if (socketRef.current) setIsUploadingMedia(false);
     }
   };
 
@@ -927,23 +1114,34 @@ export default function ChatConversationScreen({
             inverted
             keyExtractor={(item) => item._id}
             contentContainerStyle={
-              messages.length || isConversationDeleted
+              messages.length ||
+              isConversationDeleted ||
+              activeMediaUpload?.status === 'uploading'
                 ? styles.messageList
                 : styles.emptyMessages
             }
             keyboardShouldPersistTaps="handled"
             ListHeaderComponent={
-              isConversationDeleted ? (
-                <ChatDeletionNotice
-                  colors={colors}
-                  deletedAt={
-                    isDeletedByMe
-                      ? deleteInfo?.deletedByMeAt
-                      : deleteInfo?.deletedByPeerAt
-                  }
-                  isDeletedByMe={isDeletedByMe}
-                />
-              ) : undefined
+              <>
+                {activeMediaUpload?.status === 'uploading' ? (
+                  <PendingChatMediaUpload
+                    colors={colors}
+                    onCancel={() => void handleCloseSelectedMedia()}
+                    upload={activeMediaUpload}
+                  />
+                ) : null}
+                {isConversationDeleted ? (
+                  <ChatDeletionNotice
+                    colors={colors}
+                    deletedAt={
+                      isDeletedByMe
+                        ? deleteInfo?.deletedByMeAt
+                        : deleteInfo?.deletedByPeerAt
+                    }
+                    isDeletedByMe={isDeletedByMe}
+                  />
+                ) : null}
+              </>
             }
             onScrollToIndexFailed={({ index, averageItemLength }) => {
               const list = messageListRef.current;
@@ -955,7 +1153,7 @@ export default function ChatConversationScreen({
               );
             }}
             ListEmptyComponent={
-              isConversationDeleted ? undefined : (
+              isConversationDeleted || activeMediaUpload?.status === 'uploading' ? undefined : (
                 <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
                   {strings.tabs.chatNoMessages}
                 </Text>
@@ -1022,19 +1220,6 @@ export default function ChatConversationScreen({
               </Pressable>
             </View>
           ) : null}
-          {pendingUpload ? (
-            <View style={styles.uploadPreview}>
-              {pendingUpload.type === 'image' ? (
-                <Image contentFit="cover" source={{ uri: pendingUpload.uri }} style={styles.uploadPreviewMedia} />
-              ) : (
-                <ChatVideo uri={pendingUpload.uri} preview />
-              )}
-              <View style={[styles.uploadStatusBadge, { backgroundColor: colors.overlay }]}>
-                <ActivityIndicator color={colors.onPrimary} />
-                <Text style={{ color: colors.onPrimary }}>{strings.tabs.chatUploadingMedia}</Text>
-              </View>
-            </View>
-          ) : null}
           <View style={styles.composerRow}>
             <Pressable
               accessibilityLabel={strings.tabs.chatSendAction}
@@ -1067,23 +1252,6 @@ export default function ChatConversationScreen({
               ]}>
               <SymbolView
                 name={{ ios: 'photo', android: 'image', web: 'image' }}
-                size={21}
-                tintColor={colors.primary}
-              />
-            </Pressable>
-            <Pressable
-              accessibilityLabel={strings.tabs.chatPickVideo}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: isMediaPickerDisabled }}
-              disabled={isMediaPickerDisabled}
-              onPress={() => void pickAndUploadMedia('video')}
-              style={({ pressed }) => [
-                styles.mediaButton,
-                isMediaPickerDisabled ? styles.disabled : null,
-                pressed ? styles.pressed : null,
-              ]}>
-              <SymbolView
-                name={{ ios: 'video', android: 'videocam', web: 'videocam' }}
                 size={21}
                 tintColor={colors.primary}
               />
@@ -1513,6 +1681,129 @@ export default function ChatConversationScreen({
           </View>
         </View>
       </Modal>
+      <Modal
+        animationType="fade"
+        onRequestClose={() => void handleCloseSelectedMedia()}
+        statusBarTranslucent
+        visible={
+          activeMediaUpload?.status === 'preview' ||
+          activeMediaUpload?.status === 'failed'
+        }>
+        <SafeAreaView style={[styles.photoPreviewModal, { backgroundColor: colors.background }]}>
+          <View style={styles.photoPreviewHeader}>
+            <Text style={[styles.photoPreviewTitle, { color: colors.text }]}>
+              {activeMediaUpload?.type === 'video'
+                ? strings.tabs.videoPreviewTitle
+                : strings.tabs.photoPreviewTitle}
+            </Text>
+            <Pressable
+              accessibilityLabel={
+                activeMediaUpload?.status === 'uploading'
+                  ? strings.tabs.chatCancel
+                  : strings.tabs.closePhotoPreview
+              }
+              accessibilityRole="button"
+              disabled={isEditingSelectedImage}
+              hitSlop={10}
+              onPress={() => void handleCloseSelectedMedia()}
+              style={styles.photoPreviewClose}>
+              <SymbolView
+                name={{ ios: 'xmark', android: 'close', web: 'close' }}
+                size={22}
+                tintColor={colors.text}
+              />
+            </Pressable>
+          </View>
+          {activeMediaUpload ? (
+            <View
+              style={[
+                styles.chatMediaPreviewFrame,
+                activeMediaUpload.type === 'video' ? styles.chatVideoPreviewFrame : null,
+              ]}>
+              {activeMediaUpload.type === 'image' ? (
+                <Image
+                  contentFit="contain"
+                  source={{ uri: activeMediaUpload.media.previewUri }}
+                  style={styles.chatMediaPreviewMedia}
+                />
+              ) : (
+                <ChatVideo uri={activeMediaUpload.media.previewUri} preview />
+              )}
+              {activeMediaUpload.status === 'uploading' ? (
+                <View style={[styles.uploadStatusBadge, { backgroundColor: colors.overlay }]}>
+                  <ActivityIndicator color={colors.onPrimary} />
+                  <Text style={{ color: colors.onPrimary }}>
+                    {strings.tabs.chatUploadingMedia}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+          {mediaPreviewError || activeMediaUpload?.error ? (
+            <Text
+              accessibilityRole="alert"
+              style={[styles.photoPreviewError, { color: colors.error }]}>
+              {mediaPreviewError || activeMediaUpload?.error}
+            </Text>
+          ) : null}
+          <View style={styles.photoPreviewActions}>
+            {activeMediaUpload?.status === 'uploading' ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void handleCloseSelectedMedia()}
+                style={({ pressed }) => [
+                  styles.photoPreviewButton,
+                  { backgroundColor: colors.backgroundElement },
+                  pressed ? styles.pressed : null,
+                ]}>
+                <Text style={[styles.photoPreviewButtonText, { color: colors.text }]}>
+                  {strings.tabs.chatCancel}
+                </Text>
+              </Pressable>
+            ) : (
+              <>
+                {activeMediaUpload?.type === 'image' && Platform.OS !== 'web' ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={isEditingSelectedImage || isUploadingMedia}
+                    onPress={() => void handleEditSelectedImage()}
+                    style={({ pressed }) => [
+                      styles.photoPreviewButton,
+                      { backgroundColor: colors.backgroundElement },
+                      isEditingSelectedImage || isUploadingMedia ? styles.disabled : null,
+                      pressed ? styles.pressed : null,
+                    ]}>
+                    {isEditingSelectedImage ? (
+                      <ActivityIndicator size="small" color={colors.text} />
+                    ) : null}
+                    <Text style={[styles.photoPreviewButtonText, { color: colors.text }]}>
+                      {strings.tabs.editPhoto}
+                    </Text>
+                  </Pressable>
+                ) : null}
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={isEditingSelectedImage || isUploadingMedia}
+                  onPress={() => void handleSendSelectedMedia()}
+                  style={({ pressed }) => [
+                    styles.photoPreviewButton,
+                    { backgroundColor: colors.primary },
+                    isEditingSelectedImage || isUploadingMedia ? styles.disabled : null,
+                    pressed ? styles.pressed : null,
+                  ]}>
+                  <Text style={[styles.photoPreviewButtonText, { color: colors.onPrimary }]}>
+                    {activeMediaUpload?.status === 'failed'
+                      ? strings.common.retry
+                      : activeMediaUpload?.type === 'video'
+                        ? strings.tabs.sendVideo
+                        : strings.tabs.sendPhoto}
+                  </Text>
+                </Pressable>
+              </>
+            )}
+          </View>
+        </SafeAreaView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -1736,6 +2027,57 @@ function ChatVideo({ uri, preview = false }: { uri: string; preview?: boolean })
   );
 }
 
+function PendingChatMediaUpload({
+  colors,
+  onCancel,
+  upload,
+}: {
+  colors: typeof Colors.light;
+  onCancel: () => void;
+  upload: ChatMediaUpload;
+}) {
+  return (
+    <View style={[styles.messageRow, styles.ownMessage]}>
+      <View
+        style={[
+          styles.messageBubble,
+          styles.pendingMediaBubble,
+          { backgroundColor: colors.lightBlue },
+        ]}>
+        <View style={styles.uploadPreview}>
+          {upload.type === 'image' ? (
+            <Image
+              contentFit="contain"
+              source={{ uri: upload.media.previewUri }}
+              style={styles.uploadPreviewMedia}
+            />
+          ) : (
+            <ChatVideo uri={upload.media.previewUri} preview />
+          )}
+          <View style={[styles.uploadStatusBadge, { backgroundColor: colors.overlay }]}>
+            <ActivityIndicator color={colors.onPrimary} />
+            <Text style={{ color: colors.onPrimary }}>
+              {strings.tabs.chatUploadingMedia}
+            </Text>
+          </View>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={strings.tabs.chatCancel}
+          onPress={onCancel}
+          style={({ pressed }) => [
+            styles.uploadCancelButton,
+            pressed ? styles.pressed : null,
+          ]}>
+          <Text style={[styles.uploadCancelText, { color: colors.text }]}>
+            {strings.tabs.chatCancel}
+          </Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   flex: { flex: 1 },
@@ -1866,7 +2208,28 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     width: 176,
   },
+  pendingMediaBubble: { alignItems: 'flex-end' },
+  uploadCancelButton: {
+    alignItems: 'center',
+    minHeight: 36,
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.two,
+  },
+  uploadCancelText: { fontSize: 13 },
   uploadPreviewMedia: { height: '100%', width: '100%' },
+  chatMediaPreviewFrame: {
+    alignItems: 'center',
+    flex: 1,
+    justifyContent: 'center',
+    overflow: 'hidden',
+    width: '100%',
+  },
+  chatVideoPreviewFrame: {
+    flex: 0,
+    height: 300,
+    marginHorizontal: -(Spacing.four - 4),
+  },
+  chatMediaPreviewMedia: { height: '100%', width: '100%' },
   uploadStatusBadge: {
     alignItems: 'center',
     borderRadius: 16,
@@ -1879,6 +2242,38 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 6,
   },
+  photoPreviewModal: { flex: 1, paddingHorizontal: Spacing.four },
+  photoPreviewHeader: {
+    alignItems: 'center',
+    flexDirection: 'row-reverse',
+    justifyContent: 'space-between',
+    minHeight: 56,
+  },
+  photoPreviewTitle: { fontSize: 17, fontWeight: '600' },
+  photoPreviewClose: {
+    alignItems: 'center',
+    height: 40,
+    justifyContent: 'center',
+    width: 40,
+  },
+  photoPreviewImage: { flex: 1, width: '100%' },
+  photoPreviewError: { lineHeight: 22, paddingVertical: Spacing.two, textAlign: 'right' },
+  photoPreviewActions: {
+    flexDirection: 'row-reverse',
+    gap: Spacing.two,
+    paddingBottom: Spacing.three,
+    paddingTop: Spacing.two,
+  },
+  photoPreviewButton: {
+    alignItems: 'center',
+    borderRadius: 10,
+    flex: 1,
+    flexDirection: 'row',
+    gap: Spacing.two,
+    justifyContent: 'center',
+    minHeight: 48,
+  },
+  photoPreviewButtonText: { fontSize: 15, fontWeight: '500' },
   bottomSheetOverlay: {
     flex: 1,
     justifyContent: 'flex-end',

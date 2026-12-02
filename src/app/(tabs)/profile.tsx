@@ -120,7 +120,9 @@ export default function ProfileScreen() {
             colors={colors}
             icon={{ ios: 'plus.app.fill', android: 'add_box', web: 'add_box' }}
             label={strings.tabs.createAdMenu}
-            onPress={() => router.push('/(tabs)/ads')}
+            onPress={() =>
+              router.push({ pathname: '/(tabs)/ads', params: { shortLink: '' } })
+            }
           />
           <ProfileMenuItem
             colors={colors}
