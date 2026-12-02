@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { SymbolView } from 'expo-symbols';
 
 import { AppText as Text } from '@/components/app-text';
 import { strings } from '@/constants/strings';
@@ -104,7 +105,18 @@ export default function BookmarksScreen() {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={styles.header}>
+      <View style={[styles.header, { borderBottomColor: colors.border }]}>
+        <Pressable
+          accessibilityLabel={strings.common.back}
+          accessibilityRole="button"
+          onPress={() => router.back()}
+          style={({ pressed }) => [styles.backButton, pressed ? styles.pressed : null]}>
+          <SymbolView
+            name={{ ios: 'chevron.right', android: 'arrow_forward', web: 'arrow_forward' }}
+            size={22}
+            tintColor={colors.icon}
+          />
+        </Pressable>
         <Text style={[styles.title, { color: colors.text }]}>{strings.tabs.adBookmarksTitle}</Text>
       </View>
       <FlatList
@@ -122,8 +134,16 @@ export default function BookmarksScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: { minHeight: 52, justifyContent: 'center', paddingHorizontal: Spacing.three },
-  title: { fontSize: 17, fontWeight: '600', textAlign: 'right' },
+  header: {
+    alignItems: 'center',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row-reverse',
+    gap: Spacing.two,
+    minHeight: 56,
+    paddingHorizontal: Spacing.three,
+  },
+  backButton: { alignItems: 'center', height: 44, justifyContent: 'center', width: 40 },
+  title: { fontSize: 16, fontWeight: '500', textAlign: 'right' },
   listContent: { flexGrow: 1, paddingHorizontal: Spacing.three, paddingBottom: Spacing.three },
   emptyList: { justifyContent: 'center' },
   message: { alignItems: 'center', flex: 1, gap: Spacing.three, justifyContent: 'center', padding: Spacing.four },

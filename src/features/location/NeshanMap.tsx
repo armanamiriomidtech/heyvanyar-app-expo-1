@@ -12,6 +12,7 @@ import {
 
 export function NeshanMap({
   coordinate,
+  initialCenter = null,
   editable = false,
   onCoordinateSelect,
   onError,
@@ -23,7 +24,7 @@ export function NeshanMap({
   const frameRef = useRef<HTMLIFrameElement>(null);
   const apiKey = process.env.EXPO_PUBLIC_NESHAN_API_KEY;
   const [html] = useState(
-    () => (apiKey ? createNeshanMapHtml(apiKey, coordinate, editable) : ''),
+    () => (apiKey ? createNeshanMapHtml(apiKey, coordinate, editable, initialCenter) : ''),
   );
 
   useEffect(() => {

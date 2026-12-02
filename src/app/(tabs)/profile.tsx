@@ -27,6 +27,7 @@ export default function ProfileScreen() {
   const [logoutError, setLogoutError] = useState('');
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [showLogoutConfirmation, setShowLogoutConfirmation] = useState(false);
+  const [showAccountMenu, setShowAccountMenu] = useState(false);
   const profileQuery = useQuery({
     queryKey: ['profile', 'me'],
     queryFn: getCurrentUser,
@@ -88,9 +89,23 @@ export default function ProfileScreen() {
               </Pressable>
             </View>
           ) : (
-            <Text style={[styles.mobile, { color: colors.text }]}>
-              {profileQuery.data.mobile}
-            </Text>
+            <Pressable
+              accessibilityLabel={strings.tabs.profileAccount}
+              accessibilityRole="button"
+              onPress={() => setShowAccountMenu(true)}
+              style={({ pressed }) => [
+                styles.mobileButton,
+                pressed ? styles.pressed : null,
+              ]}>
+              <Text style={[styles.mobile, { color: colors.text }]}>
+                {profileQuery.data.mobile}
+              </Text>
+              <SymbolView
+                name={{ ios: 'chevron.down', android: 'expand_more', web: 'expand_more' }}
+                size={18}
+                tintColor={colors.textSecondary}
+              />
+            </Pressable>
           )}
         </View>
 
@@ -105,7 +120,9 @@ export default function ProfileScreen() {
             colors={colors}
             icon={{ ios: 'plus.app.fill', android: 'add_box', web: 'add_box' }}
             label={strings.tabs.createAdMenu}
-            onPress={() => router.push('/(tabs)/ads')}
+            onPress={() =>
+              router.push({ pathname: '/(tabs)/ads', params: { shortLink: '' } })
+            }
           />
           <ProfileMenuItem
             colors={colors}
@@ -159,6 +176,43 @@ export default function ProfileScreen() {
       </ScrollView>
       <Modal
         animationType="slide"
+        onRequestClose={() => setShowAccountMenu(false)}
+        transparent
+        visible={showAccountMenu}>
+        <View style={styles.accountModalOverlay}>
+          <Pressable
+            accessibilityLabel={strings.tabs.profileEditClose}
+            accessibilityRole="button"
+            onPress={() => setShowAccountMenu(false)}
+            style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay, opacity: 0.45 }]}
+          />
+          <View style={[styles.accountSheet, { backgroundColor: colors.background }]}>
+            <View style={styles.accountSheetHeader}>
+              <View style={[styles.accountIcon, { backgroundColor: colors.backgroundElement }]}>
+                <SymbolView
+                  name={{ ios: 'person.crop.circle.fill', android: 'account_circle', web: 'account_circle' }}
+                  size={28}
+                  tintColor={colors.primary}
+                />
+              </View>
+              <Text style={[styles.accountTitle, { color: colors.text }]}>
+                {strings.tabs.profileAccount}
+              </Text>
+            </View>
+            <ProfileMenuItem
+              colors={colors}
+              icon={{ ios: 'square.and.pencil', android: 'edit', web: 'edit' }}
+              label={strings.tabs.profileEditInfo}
+              onPress={() => {
+                setShowAccountMenu(false);
+                router.push('/my-profile');
+              }}
+            />
+          </View>
+        </View>
+      </Modal>
+      <Modal
+        animationType="fade"
         onRequestClose={() => setShowLogoutConfirmation(false)}
         transparent
         visible={showLogoutConfirmation}>
@@ -255,6 +309,7 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { flexGrow: 1, gap: Spacing.three, padding: Spacing.four },
   profileSummary: { alignItems: 'center', gap: Spacing.two, paddingVertical: Spacing.two },
+  mobileButton: { alignItems: 'center', flexDirection: 'row', gap: Spacing.two, padding: Spacing.one },
   avatar: {
     alignItems: 'center',
     borderRadius: 48,
@@ -310,4 +365,15 @@ const styles = StyleSheet.create({
   logoutConfirmButtonText: { fontSize: 16, textAlign: 'center' , fontWeight : '500' },
   pressed: { opacity: 0.75 },
   disabled: { opacity: 0.6 },
+  accountModalOverlay: { flex: 1, justifyContent: 'flex-end' },
+  accountSheet: {
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    gap: Spacing.three,
+    padding: Spacing.three,
+    paddingBottom: Spacing.four,
+  },
+  accountSheetHeader: { alignItems: 'center', flexDirection: 'row-reverse', gap: Spacing.two },
+  accountIcon: { alignItems: 'center', borderRadius: 20, height: 40, justifyContent: 'center', width: 40 },
+  accountTitle: { fontSize: 16, fontWeight: '500', textAlign: 'right' },
 });

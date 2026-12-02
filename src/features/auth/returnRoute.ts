@@ -31,46 +31,8 @@ export function getLoginReturnParams(params: LoginReturnParams): LoginReturnPara
   return undefined;
 }
 
-export function getPostLoginRoute(params: LoginReturnParams): PostLoginRoute | undefined {
-  const returnParams = getLoginReturnParams(params);
-  if (!returnParams) return undefined;
-
-  if (returnParams.returnTo === 'ads') return '/(tabs)/ads';
-  if (returnParams.returnTo === 'ad-stage-three') return '/ad-stage-three';
-  if (returnParams.returnTo === 'ad-report' && returnParams.adShortLink) {
-    return {
-      pathname: '/ad/report/[shortLink]',
-      params: { shortLink: returnParams.adShortLink },
-    };
-  }
-  if (returnParams.returnTo === 'ad-bookmark' && returnParams.adShortLink) {
-    return {
-      pathname: '/ad/[shortLink]',
-      params: { shortLink: returnParams.adShortLink },
-    };
-  }
-  if (returnParams.returnTo === 'bookmarks') return '/(tabs)/bookmarks';
-  if (returnParams.returnTo === 'chat-list') return '/(tabs)/chat';
-  if (returnParams.returnTo === 'chat' && returnParams.adShortLink) {
-    return {
-      pathname: '/chat/new/[shortLink]',
-      params: { shortLink: returnParams.adShortLink },
-    };
-  }
-  if (
-    returnParams.returnTo === 'chat-thread' &&
-    returnParams.pvId &&
-    returnParams.adShortLink
-  ) {
-    return {
-      pathname: '/chat/[pvId]',
-      params: {
-        pvId: returnParams.pvId,
-        adShortLink: returnParams.adShortLink,
-      },
-    };
-  }
-  return undefined;
+export function getPostLoginRoute(_params: LoginReturnParams): PostLoginRoute {
+  return '/(tabs)/profile';
 }
 
 export function isPostLoginRouteActive(

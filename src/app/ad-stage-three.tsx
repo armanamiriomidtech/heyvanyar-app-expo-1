@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -30,7 +30,6 @@ export default function AdStageThreeScreen() {
   const shortLink = Array.isArray(rawShortLink) ? rawShortLink[0] : rawShortLink;
   const queryClient = useQueryClient();
   const draftStatus = useAdDraftStore((state) => state.status);
-  const editShortLink = useAdDraftStore((state) => state.editShortLink);
   const category = useAdDraftStore((state) => state.category);
   const details = useAdDraftStore((state) => state.details);
   const photos = useAdDraftStore((state) => state.photos);
@@ -42,29 +41,54 @@ export default function AdStageThreeScreen() {
   const setDetails = useAdDraftStore((state) => state.setDetails);
   const clearDraft = useAdDraftStore((state) => state.clearDraft);
   const [errorMessage, setErrorMessage] = useState('');
+  const [didAttemptPublish, setDidAttemptPublish] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const publishLock = useRef(false);
   const scheme = useColorScheme();
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
 
-  useEffect(() => {
-    const needsHydration =
-      draftStatus === 'idle' ||
-      (draftStatus === 'ready' &&
-        (shortLink ? editShortLink !== shortLink : editShortLink !== null));
-    if (needsHydration) {
-      void hydrate(shortLink).catch((error: unknown) =>
-        setErrorMessage(getAuthErrorMessage(error, strings.tabs.draftRestoreError)),
-      );
-    }
-  }, [draftStatus, editShortLink, hydrate, shortLink]);
+  useFocusEffect(
+    useCallback(() => {
+      let isFocused = true;
+      let controller: AbortController | null = null;
+      const checkHydration = () => {
+        const draft = useAdDraftStore.getState();
+        const needsHydration =
+          draft.status === 'idle' ||
+          (draft.status === 'ready' &&
+            (shortLink ? draft.editShortLink !== shortLink : draft.editShortLink !== null));
+        if (!needsHydration || controller) return;
 
-  const photosAreReady = photos.every(
-    (photo) => photo.status === 'uploaded' && photo.id !== undefined,
+        const requestController = new AbortController();
+        controller = requestController;
+        void hydrate(shortLink, requestController.signal)
+          .catch((error: unknown) => {
+            if (isFocused && !requestController.signal.aborted) {
+              setErrorMessage(getAuthErrorMessage(error, strings.tabs.draftRestoreError));
+            }
+          })
+          .finally(() => {
+            if (controller === requestController) controller = null;
+            checkHydration();
+          });
+      };
+      const unsubscribe = useAdDraftStore.subscribe(checkHydration);
+      checkHydration();
+
+      return () => {
+        isFocused = false;
+        unsubscribe();
+        controller?.abort();
+      };
+    }, [hydrate, shortLink]),
   );
-  const videoIsReady =
-    !video || (video.status === 'uploaded' && Boolean(video.storedName));
-  const isMediaReady = photosAreReady && videoIsReady;
+
+  const hasUnreadyPhoto = photos.some(
+    (photo) => photo.status !== 'uploaded' || photo.id === undefined,
+  );
+  const hasUnreadyVideo =
+    video !== null && (video.status !== 'uploaded' || !video.storedName);
+  const isMediaReady = !hasUnreadyPhoto && !hasUnreadyVideo;
   const hasContactOption = activeChat || showMobile;
   const hasCoordinates = (value: {
     latitude?: number | null;
@@ -78,6 +102,9 @@ export default function AdStageThreeScreen() {
     Number.isFinite(value.longitude) &&
     value.longitude >= -180 &&
     value.longitude <= 180;
+  const selectedLocation = details.locationSelection;
+  const initialMapCenter =
+    selectedLocation && hasCoordinates(selectedLocation) ? selectedLocation : null;
   const titleLength = details.title.trim().length;
   const descriptionLength = details.description.trim().length;
   const price = Number(details.price);
@@ -111,17 +138,17 @@ export default function AdStageThreeScreen() {
 
   const handlePublish = async () => {
     if (publishLock.current || isPublishing) return;
+    setDidAttemptPublish(true);
+    if (!isPublishReady) return;
+
     const draft = useAdDraftStore.getState();
+    if (!hasCoordinates(draft.details)) return;
     const validPhotos = draft.photos.every(
       (photo) => photo.status === 'uploaded' && photo.id !== undefined,
     );
     const validVideo =
       !draft.video ||
       (draft.video.status === 'uploaded' && Boolean(draft.video.storedName));
-    if (!hasCoordinates(draft.details)) {
-      setErrorMessage(strings.tabs.adCoordinatesRequired);
-      return;
-    }
     if (
       !draft.category ||
       (shortLink && draft.editShortLink !== shortLink) ||
@@ -164,17 +191,18 @@ export default function AdStageThreeScreen() {
         activeChat: draft.activeChat,
         showMobile: draft.showMobile,
       };
+      let publishedShortLink: string | null;
       if (shortLink) {
         await updateAd(shortLink, request);
+        publishedShortLink = shortLink;
       } else {
-        await createAd(request);
+        const createdAd = await createAd(request);
+        publishedShortLink = createdAd.shortLink ?? null;
       }
 
-      if (shortLink) {
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: ['my-ads'] }),
-          queryClient.invalidateQueries({ queryKey: ['my-ad', shortLink] }),
-        ]);
+      await queryClient.invalidateQueries({ queryKey: ['my-ads'] });
+      if (publishedShortLink) {
+        await queryClient.invalidateQueries({ queryKey: ['my-ad', publishedShortLink] });
       }
 
       try {
@@ -194,11 +222,14 @@ export default function AdStageThreeScreen() {
         Alert.alert(strings.tabs.adPublishCleanupError);
       }
 
-      router.replace(
-        shortLink
-          ? { pathname: '/my-ads/[shortLink]', params: { shortLink } }
-          : '/(tabs)/profile',
-      );
+      if (publishedShortLink) {
+        router.replace({
+          pathname: '/my-ads/[shortLink]',
+          params: { shortLink: publishedShortLink },
+        });
+      } else {
+        router.replace('/my-ads');
+      }
     } catch (error) {
       if (error instanceof HttpError && error.status === 401) {
         router.replace({
@@ -256,7 +287,17 @@ export default function AdStageThreeScreen() {
           {shortLink ? strings.tabs.editAdDetailsTitle : strings.tabs.adStageThreeTitle}
         </Text>
 
-        {details.locationId == null ? (
+        {didAttemptPublish && !category ? (
+          <Text style={[styles.error, { color: colors.error }]}>
+            {strings.tabs.categoryRequired}
+          </Text>
+        ) : null}
+        {didAttemptPublish && !isDetailsValid ? (
+          <Text style={[styles.error, { color: colors.error }]}>
+            {strings.tabs.adDetailsRequired}
+          </Text>
+        ) : null}
+        {didAttemptPublish && details.locationId == null ? (
           <Text style={[styles.error, { color: colors.error }]}>
             {strings.tabs.adLocationRequired}
           </Text>
@@ -266,10 +307,16 @@ export default function AdStageThreeScreen() {
           {strings.tabs.adCoordinateLabel}
         </Text>
         <NeshanMap
+          key={
+            initialMapCenter
+              ? `${details.locationId}:${initialMapCenter.latitude}:${initialMapCenter.longitude}`
+              : 'default-map-center'
+          }
           backgroundColor={colors.backgroundElement}
           coordinate={hasCoordinates(details) ? details : null}
           editable
           errorColor={colors.error}
+          initialCenter={initialMapCenter}
           onError={() => setErrorMessage(strings.tabs.neshanMapLoadError)}
           onCoordinateSelect={(coordinate: MapCoordinates) => {
             setErrorMessage('');
@@ -279,11 +326,11 @@ export default function AdStageThreeScreen() {
           }}
           textColor={colors.text}
         />
-        {!hasCoordinates(details) && (
+        {didAttemptPublish && !hasCoordinates(details) ? (
           <Text style={[styles.error, { color: colors.error }]}>
             {strings.tabs.adCoordinatesRequired}
           </Text>
-        )}
+        ) : null}
 
         <View style={[styles.optionRow, { backgroundColor: colors.backgroundElement }]}>
           <Text style={[styles.optionLabel, { color: colors.text }]}>
@@ -313,7 +360,7 @@ export default function AdStageThreeScreen() {
           />
         </View>
 
-        {!hasContactOption ? (
+        {didAttemptPublish && !hasContactOption ? (
           <Text style={[styles.error, { color: colors.error }]}>{strings.tabs.contactOptionRequired}</Text>
         ) : null}
         {!isMediaReady ? (
@@ -336,7 +383,7 @@ export default function AdStageThreeScreen() {
             router.replace(
               shortLink
                 ? { pathname: '/ad-stage-two', params: { shortLink } }
-                : '/ad-stage-two',
+                : { pathname: '/ad-stage-two', params: { shortLink: '' } },
             )
           }
           style={({ pressed }) => [
@@ -350,15 +397,15 @@ export default function AdStageThreeScreen() {
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityState={{ disabled: isPublishing || !isPublishReady }}
-          disabled={isPublishing || !isPublishReady}
+          accessibilityState={{ disabled: isPublishing }}
+          disabled={isPublishing}
           onPress={() => void handlePublish()}
           style={({ pressed }) => [
             styles.footerButton,
             styles.footerPrimaryButton,
             { backgroundColor: colors.primary },
             pressed && !isPublishing ? styles.pressed : null,
-            isPublishing || !isPublishReady ? styles.disabled : null,
+            isPublishing ? styles.disabled : null,
           ]}>
           {isPublishing ? (
             <ActivityIndicator color={colors.onPrimary} />
@@ -383,9 +430,9 @@ const styles = StyleSheet.create({
     padding: Spacing.four,
   },
   content: { flexGrow: 1, gap: Spacing.three, padding: Spacing.four },
-  title: { fontSize: 20, fontWeight: '700', textAlign: 'right' },
-  sectionLabel: { fontSize: 15, fontWeight: '500', textAlign: 'right' , marginTop: Spacing.two},
-  coordinateValue: { fontSize: 13, textAlign: 'right' },
+  title: { fontSize: 16, fontWeight: '700', textAlign: 'right' },
+  sectionLabel: { fontSize: 14, fontWeight: '500', textAlign: 'right' , marginTop: Spacing.two},
+  coordinateValue: { fontSize: 12, textAlign: 'right' },
   optionRow: {
     alignItems: 'center',
     borderRadius: 10,
@@ -394,7 +441,7 @@ const styles = StyleSheet.create({
     minHeight: 64,
     paddingHorizontal: Spacing.three,
   },
-  optionLabel: { flex: 1, fontSize: 15, textAlign: 'right' },
+  optionLabel: { flex: 1, fontSize: 14, textAlign: 'right' },
   footer: {
     borderTopColor: Colors.light.border,
     borderTopWidth: StyleSheet.hairlineWidth,

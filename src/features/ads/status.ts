@@ -1,0 +1,24 @@
+import { strings } from '@/constants/strings';
+import { Colors } from '@/constants/theme';
+
+import type { MyAd } from './api';
+
+export function getAdStatusDisplay(
+  status: MyAd['status'],
+): { label: string; color: string } | null {
+  switch (status) {
+    case 'created':
+    case 'updated':
+      return { label: strings.tabs.myAdStatusPending, color: '#B77900' };
+    case 'deleted':
+      return { label: strings.tabs.myAdStatusInactive, color: Colors.light.error };
+    case 'expired':
+      return { label: strings.tabs.myAdStatusExpired, color: Colors.light.error };
+    case 'reported':
+      return { label: strings.tabs.myAdStatusReported, color: Colors.light.error };
+    case 'published':
+      return { label: strings.tabs.myAdStatusPublished, color: Colors.light.success };
+    default:
+      return null;
+  }
+}

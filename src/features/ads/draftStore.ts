@@ -8,8 +8,7 @@ import { getMediaPreviewUri } from './mediaStorage';
 import { getAdDetails, type AdDetails, type AdMedia } from './api';
 
 const DRAFT_KEY = 'ad-creation-draft-v1';
-const EDIT_DRAFT_PREFIX = 'ad-edit-draft-v1-';
-const uploadStatusSchema = z.enum(['uploading', 'uploaded', 'failed']);
+const uploadStatusSchema = z.enum(['pending', 'uploading', 'uploaded', 'failed']);
 const storedPhotoSchema = z
   .object({
     key: z.string().min(1),
@@ -46,6 +45,8 @@ const storedLocationSelectionSchema = z
     pathIds: z.array(z.number().int().positive()),
     type: z.enum(['ostan', 'shahrestan', 'bakhsh', 'dehestan', 'shahr_roosta', 'iran']),
     locationId: z.number().int().positive().nullable(),
+    latitude: z.number().min(-90).max(90).nullable().optional(),
+    longitude: z.number().min(-180).max(180).nullable().optional(),
     selected: z.boolean(),
   })
   .strict();
@@ -102,7 +103,7 @@ interface AdDraftState {
   details: DraftDetails;
   activeChat: boolean;
   showMobile: boolean;
-  hydrate: (shortLink?: string) => Promise<void>;
+  hydrate: (shortLink?: string, signal?: AbortSignal) => Promise<void>;
   addPhoto: (photo: DraftPhoto) => Promise<void>;
   updatePhoto: (key: string, changes: Partial<StoredPhoto>) => Promise<void>;
   setPrimaryPhoto: (key: string) => Promise<void>;
@@ -115,6 +116,7 @@ interface AdDraftState {
 }
 
 let writeQueue: Promise<void> = Promise.resolve();
+let hydrateRequestId = 0;
 
 function persistDraft(
   key: string,
@@ -141,8 +143,28 @@ function persistDraft(
   return nextWrite;
 }
 
-function getDraftKey(shortLink: string | null): string {
-  return shortLink ? `${EDIT_DRAFT_PREFIX}${encodeURIComponent(shortLink)}` : DRAFT_KEY;
+function persistCreationDraft(
+  state: Pick<
+    AdDraftState,
+    | 'editShortLink'
+    | 'photos'
+    | 'video'
+    | 'category'
+    | 'details'
+    | 'activeChat'
+    | 'showMobile'
+  >,
+): Promise<void> {
+  if (state.editShortLink !== null) return Promise.resolve();
+  return persistDraft(
+    DRAFT_KEY,
+    state.photos,
+    state.video,
+    state.category,
+    state.details,
+    state.activeChat,
+    state.showMobile,
+  );
 }
 
 function recoverInterruptedUpload<T extends { status: UploadStatus }>(media: T): T {
@@ -180,6 +202,8 @@ function mapAdLocation(ad: AdDetails) {
           pathIds: [location.id],
           type: location.type,
           locationId: location.id,
+          latitude: location.latitude ?? null,
+          longitude: location.longitude ?? null,
           selected: true,
         }
       : null,
@@ -246,6 +270,30 @@ function mapEditMedia(ad: AdDetails) {
   };
 }
 
+async function getEditAdDetails(
+  shortLink: string,
+  signal?: AbortSignal,
+): Promise<AdDetails> {
+  const controller = new AbortController();
+  const abortRequest = () => controller.abort();
+  if (signal?.aborted) controller.abort();
+  else signal?.addEventListener('abort', abortRequest, { once: true });
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const request = getAdDetails(shortLink, true, controller.signal);
+    const timeoutRequest = new Promise<AdDetails>((_, reject) => {
+      timeout = setTimeout(() => {
+        controller.abort();
+        reject(new Error(strings.tabs.draftRestoreTimeout));
+      }, 20_000);
+    });
+    return await Promise.race([request, timeoutRequest]);
+  } finally {
+    if (timeout) clearTimeout(timeout);
+    signal?.removeEventListener('abort', abortRequest);
+  }
+}
+
 export const useAdDraftStore = create<AdDraftState>((set, get) => ({
   status: 'idle',
   editShortLink: null,
@@ -264,26 +312,22 @@ export const useAdDraftStore = create<AdDraftState>((set, get) => ({
   },
   activeChat: true,
   showMobile: true,
-  hydrate: async (shortLink) => {
+  hydrate: async (shortLink, signal) => {
+    const requestId = ++hydrateRequestId;
+    const isCurrentRequest = () => requestId === hydrateRequestId && !signal?.aborted;
     set({ status: 'loading' });
     try {
-      const key = getDraftKey(shortLink ?? null);
-      const value = await AsyncStorage.getItem(key);
+      if (shortLink) {
+        const ad = await getEditAdDetails(shortLink, signal);
+        if (!isCurrentRequest()) return;
+        const editState = mapEditMedia(ad);
+        set({ ...editState, editShortLink: shortLink, status: 'ready' });
+        return;
+      }
+
+      const value = await AsyncStorage.getItem(DRAFT_KEY);
+      if (!isCurrentRequest()) return;
       if (value === null) {
-        if (shortLink) {
-          const editState = mapEditMedia(await getAdDetails(shortLink));
-          set({ ...editState, editShortLink: shortLink, status: 'ready' });
-          await persistDraft(
-            key,
-            editState.photos,
-            editState.video,
-            editState.category,
-            editState.details,
-            editState.activeChat,
-            editState.showMobile,
-          );
-          return;
-        }
         set({
           editShortLink: null,
           photos: [],
@@ -331,8 +375,9 @@ export const useAdDraftStore = create<AdDraftState>((set, get) => ({
               : await getMediaPreviewUri(parsed.data.video.key, parsed.data.video.uri),
           }
         : null;
+      if (!isCurrentRequest()) return;
       const category = parsed.data.category ?? null;
-      let details = {
+      const details = {
         title: parsed.data.details?.title ?? '',
         price: parsed.data.details?.price ?? '',
         description: parsed.data.details?.description ?? '',
@@ -343,20 +388,6 @@ export const useAdDraftStore = create<AdDraftState>((set, get) => ({
         latitude: parsed.data.details?.latitude ?? null,
         longitude: parsed.data.details?.longitude ?? null,
       };
-      if (shortLink && !details.locationResolved) {
-        if (details.locationSelection == null) {
-          const remoteLocation = mapAdLocation(await getAdDetails(shortLink));
-          details = {
-            ...details,
-            locationId: remoteLocation.locationId ?? details.locationId,
-            locationTitle: remoteLocation.locationTitle ?? details.locationTitle,
-            locationSelection: remoteLocation.locationSelection,
-            locationResolved: true,
-          };
-        } else {
-          details = { ...details, locationResolved: true };
-        }
-      }
       const activeChat = parsed.data.activeChat ?? true;
       const showMobile = parsed.data.showMobile ?? true;
       set({
@@ -366,7 +397,7 @@ export const useAdDraftStore = create<AdDraftState>((set, get) => ({
         details,
         activeChat,
         showMobile,
-        editShortLink: shortLink ?? null,
+        editShortLink: null,
         status: 'ready',
       });
       if (
@@ -381,80 +412,75 @@ export const useAdDraftStore = create<AdDraftState>((set, get) => ({
         parsed.data.details?.latitude === undefined ||
         parsed.data.details?.longitude === undefined
       ) {
-        await persistDraft(key, photos, video, category, details, activeChat, showMobile);
+        await persistDraft(DRAFT_KEY, photos, video, category, details, activeChat, showMobile);
       }
     } catch (error) {
+      if (requestId !== hydrateRequestId) return;
+      if (signal?.aborted) {
+        set({ status: 'idle' });
+        return;
+      }
       set({ status: 'error' });
       throw error;
     }
   },
   addPhoto: async (photo) => {
-    const { editShortLink, photos, video, category, details, activeChat, showMobile } = get();
+    const { photos } = get();
     if (photos.length >= 10) throw new Error(strings.tabs.photoLimit);
     const nextPhotos = [...photos, photo];
     set({ photos: nextPhotos });
-    await persistDraft(getDraftKey(editShortLink), nextPhotos, video, category, details, activeChat, showMobile);
+    await persistCreationDraft(get());
   },
   updatePhoto: async (key, changes) => {
-    const { editShortLink, photos, video, category, details, activeChat, showMobile } = get();
+    const { photos } = get();
     if (!photos.some((photo) => photo.key === key)) return;
     const nextPhotos = photos.map((photo) => (photo.key === key ? { ...photo, ...changes } : photo));
     set({ photos: nextPhotos });
-    await persistDraft(getDraftKey(editShortLink), nextPhotos, video, category, details, activeChat, showMobile);
+    await persistCreationDraft(get());
   },
   setPrimaryPhoto: async (key) => {
-    const { editShortLink, photos, video, category, details, activeChat, showMobile } = get();
+    const { photos } = get();
     const selected = photos.find((photo) => photo.key === key);
     if (!selected) return;
     const nextPhotos = [selected, ...photos.filter((photo) => photo.key !== key)];
     set({ photos: nextPhotos });
-    await persistDraft(getDraftKey(editShortLink), nextPhotos, video, category, details, activeChat, showMobile);
+    await persistCreationDraft(get());
   },
   removePhoto: async (key) => {
-    const { editShortLink, photos, video, category, details, activeChat, showMobile } = get();
+    const { photos } = get();
     const removed = photos.find((photo) => photo.key === key) ?? null;
     if (!removed) return null;
     const nextPhotos = photos.filter((photo) => photo.key !== key);
     set({ photos: nextPhotos });
-    await persistDraft(getDraftKey(editShortLink), nextPhotos, video, category, details, activeChat, showMobile);
+    await persistCreationDraft(get());
     return removed;
   },
   setVideo: async (video) => {
-    const { editShortLink, photos, category, details, activeChat, showMobile } = get();
     set({ video });
-    await persistDraft(getDraftKey(editShortLink), photos, video, category, details, activeChat, showMobile);
+    await persistCreationDraft(get());
   },
   setCategory: async (category) => {
-    const { editShortLink, photos, video, details, activeChat, showMobile } = get();
     set({ category });
-    await persistDraft(getDraftKey(editShortLink), photos, video, category, details, activeChat, showMobile);
+    await persistCreationDraft(get());
   },
   setDetails: async (changes) => {
-    const { editShortLink, photos, video, category, details, activeChat, showMobile } = get();
+    const { details } = get();
     const nextDetails = { ...details, ...changes };
     set({ details: nextDetails });
-    await persistDraft(getDraftKey(editShortLink), photos, video, category, nextDetails, activeChat, showMobile);
+    await persistCreationDraft(get());
   },
   setAdOptions: async (changes) => {
-    const { editShortLink, photos, video, category, details, activeChat, showMobile } = get();
+    const { activeChat, showMobile } = get();
     const nextActiveChat = changes.activeChat ?? activeChat;
     const nextShowMobile = changes.showMobile ?? showMobile;
     if (!nextActiveChat && !nextShowMobile) return;
     set({ activeChat: nextActiveChat, showMobile: nextShowMobile });
-    await persistDraft(
-      getDraftKey(editShortLink),
-      photos,
-      video,
-      category,
-      details,
-      nextActiveChat,
-      nextShowMobile,
-    );
+    await persistCreationDraft(get());
   },
   clearDraft: async () => {
     await writeQueue;
     const { editShortLink, photos, video } = get();
-    await AsyncStorage.removeItem(getDraftKey(editShortLink));
+    if (editShortLink === null) await AsyncStorage.removeItem(DRAFT_KEY);
     set({
       editShortLink: null,
       photos: [],

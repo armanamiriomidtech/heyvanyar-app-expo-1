@@ -128,7 +128,7 @@ function AuthNavigation() {
     if (rootSegment === 'ad-stage-three') {
       return <Redirect href={{ pathname: '/(auth)/login', params: { returnTo: 'ad-stage-three' } }} />;
     }
-    if (rootSegment === 'my-ads') {
+    if (rootSegment === 'my-ads' || rootSegment === 'my-profile') {
       return <Redirect href="/(auth)/login" />;
     }
     if (
@@ -151,6 +151,7 @@ function AuthNavigation() {
       rootSegment !== 'ad-stage-two' &&
       rootSegment !== 'ad-stage-three' &&
       rootSegment !== 'my-ads' &&
+      rootSegment !== 'my-profile' &&
       rootSegment !== 'ad' &&
       rootSegment !== 'chat'
     ) {

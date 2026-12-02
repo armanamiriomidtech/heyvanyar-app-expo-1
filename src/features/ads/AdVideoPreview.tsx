@@ -4,19 +4,20 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { Colors } from '@/constants/theme';
 
 interface AdVideoPreviewProps {
+  height?: number;
   uri: string;
 }
 
-export function AdVideoPreview({ uri }: AdVideoPreviewProps) {
+export function AdVideoPreview({ height = 200, uri }: AdVideoPreviewProps) {
   const player = useVideoPlayer(uri);
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { height }]}>
       <VideoView
         contentFit="contain"
         nativeControls
         player={player}
-        style={styles.video}
+        style={[styles.video, { height }]}
       />
     </View>
   );
@@ -25,10 +26,9 @@ export function AdVideoPreview({ uri }: AdVideoPreviewProps) {
 const styles = StyleSheet.create({
   container: {
     backgroundColor: Colors.light.surfaceMuted,
-    height: 200,
+    width: '100%',
   },
   video: {
-    height: 200,
     width: '100%',
   },
 });

@@ -29,7 +29,11 @@ const adSchema = z
     title: z.string(),
     price: z.string().regex(/^\d+(?:\.\d+)?$/),
     mainImage: z
-      .object({ url: z.string().url() })
+      .object({
+        id: z.number().int().optional(),
+        storedName: z.string().optional(),
+        url: z.string().url().optional(),
+      })
       .passthrough()
       .nullable()
       .optional(),
@@ -196,6 +200,14 @@ const adDetailsSchema = z
   .object({
     id: z.number().int(),
     creatorId: z.union([z.number().int(), z.string()]).nullable().optional(),
+    user: z
+      .object({
+        id: z.union([z.number().int(), z.string()]).nullable().optional(),
+        mobile: z.string().nullable().optional(),
+      })
+      .passthrough()
+      .nullable()
+      .optional(),
     shortLink: z.string().min(1),
     title: z.string().min(1),
     price: z.string().regex(/^\d+(?:\.\d+)?$/),
@@ -211,6 +223,8 @@ const adDetailsSchema = z
         title: z.string().min(1),
         type: z.enum(['ostan', 'shahrestan', 'bakhsh', 'dehestan', 'shahr_roosta']),
         parent: z.number().int().positive().nullable().optional(),
+        latitude: z.number().min(-90).max(90).nullable().optional(),
+        longitude: z.number().min(-180).max(180).nullable().optional(),
         parentLocation: z
           .object({
             id: z.number().int().positive(),
@@ -363,10 +377,15 @@ export async function getMyAds(page: number): Promise<MyAd[]> {
   return parsed.data.data.data;
 }
 
-export async function getAdDetails(shortLink: string, auth = true): Promise<AdDetails> {
+export async function getAdDetails(
+  shortLink: string,
+  auth = true,
+  signal?: AbortSignal,
+): Promise<AdDetails> {
   const response = await http.request(`/ads/${encodeURIComponent(shortLink)}/preview`, {
     method: 'GET',
     auth,
+    signal,
   });
   const parsed = adDetailsResponseSchema.safeParse(response);
   if (!parsed.success) throw new Error(strings.auth.invalidResponse);

@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { router } from 'expo-router';
+import { router, useNavigation } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -45,6 +45,9 @@ export default function HomeScreen() {
   const scheme = useColorScheme();
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
   const { height } = useWindowDimensions();
+  const navigation = useNavigation<{
+    addListener: (event: 'tabPress', listener: () => void) => () => void;
+  }>();
   const [searchText, setSearchText] = useState('');
   const [suggestionQuery, setSuggestionQuery] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -106,6 +109,17 @@ export default function HomeScreen() {
       lastPage.pagination.hasNextPage ? lastPage.pagination.page + 1 : undefined,
   });
   const ads = adsQuery.data?.pages.flatMap((page) => page.items) ?? [];
+  const isRefreshing =
+    adsQuery.isRefetching ||
+    parentCategoriesQuery.isRefetching ||
+    (selectedCategory !== null && childCategoriesQuery.isRefetching);
+  const refreshHome = async () => {
+    await Promise.all([
+      adsQuery.refetch(),
+      parentCategoriesQuery.refetch(),
+      ...(selectedCategory ? [childCategoriesQuery.refetch()] : []),
+    ]);
+  };
   const renderAd = useCallback(
     ({ item }: { item: Ad }) => (
       <AdCard
@@ -162,6 +176,48 @@ export default function HomeScreen() {
     setSelectedCategory(null);
     setActiveCategoryId(null);
   };
+
+  const handleHomeTabPress = useCallback(() => {
+    listRef.current?.scrollToOffset({ offset: 0, animated: true });
+
+    const hasHomeFilters =
+      Boolean(searchText.trim()) ||
+      Boolean(suggestionQuery) ||
+      showSuggestions ||
+      activeFilter !== null ||
+      selectedCategory !== null ||
+      activeCategoryId !== null ||
+      showLocationPicker ||
+      locationSelection.length > 0 ||
+      selectedLocationIds.length > 0;
+    if (!hasHomeFilters) return;
+
+    Keyboard.dismiss();
+    setSearchText('');
+    setSuggestionQuery('');
+    setShowSuggestions(false);
+    setActiveFilter(null);
+    setSelectedCategory(null);
+    setActiveCategoryId(null);
+    setShowLocationPicker(false);
+    setLocationSelection([]);
+    setSelectedLocationIds([]);
+  }, [
+    activeCategoryId,
+    activeFilter,
+    locationSelection.length,
+    searchText,
+    selectedCategory,
+    selectedLocationIds.length,
+    showLocationPicker,
+    showSuggestions,
+    suggestionQuery,
+  ]);
+
+  useEffect(
+    () => navigation.addListener('tabPress', handleHomeTabPress),
+    [handleHomeTabPress, navigation],
+  );
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
@@ -247,6 +303,7 @@ export default function HomeScreen() {
           contentContainerStyle={styles.listContent}
           data={ads}
           keyExtractor={(item) => String(item.id)}
+          onRefresh={() => void refreshHome()}
           onEndReached={() => {
             if (adsQuery.hasNextPage && !adsQuery.isFetchingNextPage) {
               void adsQuery.fetchNextPage();
@@ -254,6 +311,7 @@ export default function HomeScreen() {
           }}
           onEndReachedThreshold={0.5}
           removeClippedSubviews={false}
+          refreshing={isRefreshing}
           renderItem={renderAd}
           ListHeaderComponent={
             <View>

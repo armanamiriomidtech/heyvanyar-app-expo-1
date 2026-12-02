@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -10,7 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppText as Text } from '@/components/app-text';
@@ -31,12 +31,12 @@ export default function AdStageTwoScreen() {
   const { shortLink: rawShortLink } = useLocalSearchParams<{ shortLink?: string | string[] }>();
   const shortLink = Array.isArray(rawShortLink) ? rawShortLink[0] : rawShortLink;
   const draftStatus = useAdDraftStore((state) => state.status);
-  const editShortLink = useAdDraftStore((state) => state.editShortLink);
   const details = useAdDraftStore((state) => state.details);
   const hydrate = useAdDraftStore((state) => state.hydrate);
   const setDetails = useAdDraftStore((state) => state.setDetails);
   const [errorMessage, setErrorMessage] = useState('');
   const [priceLimitError, setPriceLimitError] = useState(false);
+  const [didAttemptContinue, setDidAttemptContinue] = useState(false);
   const [showLocationPicker, setShowLocationPicker] = useState(false);
   const [locationPickerSelection, setLocationPickerSelection] = useState<
     LocationSelectionAction[]
@@ -46,27 +46,54 @@ export default function AdStageTwoScreen() {
   const titleLength = details.title.trim().length;
   const priceAmount = Number(details.price);
   const descriptionLength = details.description.trim().length;
-  const isFormValid =
-    details.locationId != null &&
-    titleLength >= 3 &&
-    titleLength <= 100 &&
+  const isTitleValid = titleLength >= 3 && titleLength <= 100;
+  const isPriceValid =
     /^[0-9]+$/.test(details.price) &&
     priceAmount > 0 &&
     priceAmount <= MAX_AD_PRICE &&
+    !priceLimitError;
+  const isFormValid =
+    details.locationId != null &&
+    isTitleValid &&
+    isPriceValid &&
     descriptionLength >= 10 &&
     descriptionLength <= 1000;
 
-  useEffect(() => {
-    const needsHydration =
-      draftStatus === 'idle' ||
-      (draftStatus === 'ready' &&
-        (shortLink ? editShortLink !== shortLink : editShortLink !== null));
-    if (needsHydration) {
-      void hydrate(shortLink).catch((error: unknown) =>
-        setErrorMessage(getAuthErrorMessage(error, strings.tabs.draftRestoreError)),
-      );
-    }
-  }, [draftStatus, editShortLink, hydrate, shortLink]);
+  useFocusEffect(
+    useCallback(() => {
+      let isFocused = true;
+      let controller: AbortController | null = null;
+      const checkHydration = () => {
+        const draft = useAdDraftStore.getState();
+        const needsHydration =
+          draft.status === 'idle' ||
+          (draft.status === 'ready' &&
+            (shortLink ? draft.editShortLink !== shortLink : draft.editShortLink !== null));
+        if (!needsHydration || controller) return;
+
+        const requestController = new AbortController();
+        controller = requestController;
+        void hydrate(shortLink, requestController.signal)
+          .catch((error: unknown) => {
+            if (isFocused && !requestController.signal.aborted) {
+              setErrorMessage(getAuthErrorMessage(error, strings.tabs.draftRestoreError));
+            }
+          })
+          .finally(() => {
+            if (controller === requestController) controller = null;
+            checkHydration();
+          });
+      };
+      const unsubscribe = useAdDraftStore.subscribe(checkHydration);
+      checkHydration();
+
+      return () => {
+        isFocused = false;
+        unsubscribe();
+        controller?.abort();
+      };
+    }, [hydrate, shortLink]),
+  );
 
   const updateDetails = (changes: Partial<DraftDetails>) => {
     setErrorMessage('');
@@ -83,9 +110,11 @@ export default function AdStageTwoScreen() {
         ? [
             {
               ...savedSelection,
-              key: `whole:${savedSelection.locationId}`,
+              key: `location:${savedSelection.locationId}`,
               whole: false,
-              pathIds: [savedSelection.locationId],
+              pathIds: savedSelection.pathIds.length
+                ? savedSelection.pathIds
+                : [savedSelection.locationId],
               selected: true,
             },
           ]
@@ -99,10 +128,12 @@ export default function AdStageTwoScreen() {
       setShowLocationPicker(false);
       return;
     }
+    const locationChanged = selectedLocation?.locationId !== details.locationId;
     updateDetails({
       locationId: selectedLocation?.locationId ?? null,
       locationTitle: selectedLocation?.title ?? null,
       locationSelection: selectedLocation ?? null,
+      ...(locationChanged ? { latitude: null, longitude: null } : {}),
     });
     setShowLocationPicker(false);
   };
@@ -124,6 +155,16 @@ export default function AdStageTwoScreen() {
 
     setPriceLimitError(false);
     updateDetails({ price: digits });
+  };
+
+  const continueToMap = () => {
+    setDidAttemptContinue(true);
+    if (!isFormValid || errorMessage) return;
+    router.push(
+      shortLink
+        ? { pathname: '/ad-stage-three', params: { shortLink } }
+        : { pathname: '/ad-stage-three', params: { shortLink: '' } },
+    );
   };
 
   if (draftStatus === 'idle' || draftStatus === 'loading') {
@@ -193,8 +234,8 @@ export default function AdStageTwoScreen() {
               </Text>
               <Text style={[styles.locationArrow, { color: colors.textSecondary }]}>‹</Text>
             </Pressable>
-            {details.locationId == null ? (
-              <Text style={[styles.hint, { color: colors.error }]}>
+            {didAttemptContinue && details.locationId == null ? (
+              <Text style={[styles.fieldError, { color: colors.error }]}>
                 {strings.tabs.adLocationRequired}
               </Text>
             ) : null}
@@ -213,6 +254,13 @@ export default function AdStageTwoScreen() {
               textAlign="right"
               value={details.title}
             />
+            {didAttemptContinue && !isTitleValid ? (
+              <Text style={[styles.fieldError, { color: colors.error }]}>
+                {titleLength === 0
+                  ? strings.tabs.adTitleRequired
+                  : strings.tabs.adTitleLengthError}
+              </Text>
+            ) : null}
           </View>
 
           <View style={styles.field}>
@@ -236,34 +284,15 @@ export default function AdStageTwoScreen() {
                 {priceInWords}
               </Text>
             ) : null}
-            {priceLimitError ? (
-              <Text style={[styles.hint, { color: colors.error }]}>
-                {strings.tabs.adPriceMaximumHint}
+            {priceLimitError || (didAttemptContinue && !isPriceValid) ? (
+              <Text style={[styles.fieldError, { color: colors.error }]}>
+                {priceLimitError || priceAmount > MAX_AD_PRICE
+                  ? strings.tabs.adPriceMaximumHint
+                  : !details.price
+                    ? strings.tabs.adPriceRequired
+                    : strings.tabs.adPriceInvalid}
               </Text>
             ) : null}
-          </View>
-
-          <View style={styles.field}>
-            <Text style={[styles.label, { color: colors.text }]}>
-              {strings.tabs.adDescriptionLabel}
-            </Text>
-            <TextInput
-              accessibilityLabel={strings.tabs.adDescriptionLabel}
-              autoCapitalize="sentences"
-              maxLength={1000}
-              multiline
-              onChangeText={(description) => updateDetails({ description })}
-              placeholder={strings.tabs.adDescriptionPlaceholder}
-              placeholderTextColor={colors.textSecondary}
-              style={[
-                styles.input,
-                styles.descriptionInput,
-                { backgroundColor: colors.backgroundElement, color: colors.text },
-              ]}
-              textAlign="right"
-              textAlignVertical="top"
-              value={details.description}
-            />
           </View>
 
           {errorMessage ? (
@@ -280,7 +309,7 @@ export default function AdStageTwoScreen() {
               router.replace(
                 shortLink
                   ? { pathname: '/(tabs)/ads', params: { shortLink } }
-                  : '/(tabs)/ads',
+                  : { pathname: '/(tabs)/ads', params: { shortLink: '' } },
               )
             }
             style={({ pressed }) => [
@@ -293,21 +322,15 @@ export default function AdStageTwoScreen() {
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityState={{ disabled: !isFormValid || Boolean(errorMessage) }}
-            disabled={!isFormValid || Boolean(errorMessage)}
-            onPress={() =>
-              router.push(
-                shortLink
-                  ? { pathname: '/ad-stage-three', params: { shortLink } }
-                  : '/ad-stage-three',
-              )
-            }
+            accessibilityState={{ disabled: Boolean(errorMessage) }}
+            disabled={Boolean(errorMessage)}
+            onPress={continueToMap}
             style={({ pressed }) => [
               styles.footerButton,
               styles.primaryButton,
               { backgroundColor: colors.primary },
-              pressed && isFormValid && !errorMessage ? styles.pressed : null,
-              !isFormValid || errorMessage ? styles.disabled : null,
+              pressed && !errorMessage ? styles.pressed : null,
+              errorMessage ? styles.disabled : null,
             ]}>
             <Text style={{ color: colors.onPrimary }}>{strings.tabs.continueAd}</Text>
           </Pressable>
@@ -325,6 +348,8 @@ export default function AdStageTwoScreen() {
         onSelectionChange={setLocationPickerSelection}
         selection={locationPickerSelection}
         selectionMode="single"
+        maxDepth={2}
+        allowWholeSelection={false}
         visible={showLocationPicker}
       />
     </SafeAreaView>
@@ -342,13 +367,13 @@ const styles = StyleSheet.create({
     padding: Spacing.four,
   },
   scrollContent: { flexGrow: 1, gap: Spacing.four, padding: Spacing.four },
-  title: { fontSize: 20, fontWeight: '700', textAlign: 'right' },
+  title: { fontSize: 16, fontWeight: '700', textAlign: 'right' },
   field: { gap: Spacing.two },
-  label: { fontSize: 15, fontWeight: '500', textAlign: 'right' },
+  label: { fontSize: 14, fontWeight: '500', textAlign: 'right' },
   input: {
     borderRadius: 10,
     fontFamily: FontFamilies.regular,
-    fontSize: 15,
+    fontSize: 14,
     minHeight: 50,
     paddingHorizontal: Spacing.three,
     textAlign: 'right',
@@ -362,11 +387,11 @@ const styles = StyleSheet.create({
     minHeight: 50,
     paddingHorizontal: Spacing.three,
   },
-  locationFieldText: { flex: 1, fontSize: 15, textAlign: 'right' },
+  locationFieldText: { flex: 1, fontSize: 14, textAlign: 'right' },
   locationArrow: { fontSize: 24, marginStart: Spacing.two },
-  descriptionInput: { minHeight: 320, paddingTop: Spacing.three },
   priceInWords: { fontSize: 12, lineHeight: 20, textAlign: 'right' },
-  hint: { fontSize: 13, lineHeight: 20, textAlign: 'right' },
+  fieldError: { fontSize: 12, lineHeight: 20, textAlign: 'right' },
+  // hint: { fontSize: 12, lineHeight: 20, textAlign: 'right' },
   footer: {
     flexDirection: 'row',
     gap: Spacing.two,

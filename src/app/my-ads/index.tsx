@@ -1,16 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { SymbolView } from 'expo-symbols';
 
 import { AppText as Text } from '@/components/app-text';
 import { strings } from '@/constants/strings';
 import { Colors, Spacing } from '@/constants/theme';
 import { getMyAds, type MyAd } from '@/features/ads/api';
-import { getAuthErrorMessage } from '@/features/auth/api';
 import { formatPersianRelativeTime } from '@/features/ads/relativeTime';
+import { getAdStatusDisplay } from '@/features/ads/status';
+import { getAuthErrorMessage } from '@/features/auth/api';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
 export default function MyAdsScreen() {
@@ -60,19 +61,19 @@ export default function MyAdsScreen() {
           )
         }
         ListHeaderComponent={
-          <View style={styles.header}>
-            <Text style={[styles.title, { color: colors.text }]}>{strings.tabs.myAdsMenu}</Text>
+          <View style={[styles.header, { borderBottomColor: colors.border }]}>
             <Pressable
               accessibilityLabel={strings.common.back}
               accessibilityRole="button"
-              onPress={() => router.push('/(tabs)/profile')} 
+              onPress={() => router.push('/(tabs)/profile')}
               style={({ pressed }) => [styles.backButton, pressed ? styles.pressed : null]}>
               <SymbolView
-                name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }}
+                name={{ ios: 'chevron.right', android: 'arrow_forward', web: 'arrow_forward' }}
                 size={22}
                 tintColor={colors.icon}
               />
             </Pressable>
+            <Text style={[styles.title, { color: colors.text }]}>{strings.tabs.myAdsMenu}</Text>
           </View>
         }
         ItemSeparatorComponent={() => <View style={styles.separator} />}
@@ -129,11 +130,11 @@ function MyAdRow({
         <Text numberOfLines={2} style={[styles.adTitle, { color: colors.text }]}>
           {ad.title}
         </Text>
-        <Text style={[styles.price, { color: colors.text }]}>
+        <Text style={[styles.price, { color: colors.textSecondary }]}>
           {price} {strings.tabs.priceUnit}
         </Text>
         {status ? (
-          <Text style={[styles.adStatus, { color: status.color , fontWeight: '500'}]}>
+          <Text style={[styles.adStatus, { color: status.color, fontWeight: '500' }]}>
             {status.label}
           </Text>
         ) : null}
@@ -152,32 +153,17 @@ function MyAdRow({
   );
 }
 
-function getAdStatusDisplay(status: MyAd['status']): { label: string; color: string } | null {
-  switch (status) {
-    case 'created':
-    case 'updated':
-      return { label: strings.tabs.myAdStatusPending, color: '#B77900' };
-    case 'deleted':
-      return { label: strings.tabs.myAdStatusInactive, color: Colors.light.error };
-    case 'expired':
-      return { label: strings.tabs.myAdStatusExpired, color: Colors.light.error };
-    case 'reported':
-      return { label: strings.tabs.myAdStatusReported, color: Colors.light.error };
-    case 'published':
-      return { label: strings.tabs.myAdStatusPublished, color: Colors.light.success };
-    default:
-      return null;
-  }
-}
-
 const styles = StyleSheet.create({
   container: { flex: 1 },
   listContent: { flexGrow: 1, paddingHorizontal: Spacing.four, paddingBottom: Spacing.four },
   header: {
     alignItems: 'center',
+    borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row-reverse',
-    justifyContent: 'space-between',
     minHeight: 56,
+    gap: Spacing.two,
+    marginHorizontal: -Spacing.four,
+    paddingHorizontal: Spacing.four,
   },
   title: { fontSize: 16, fontWeight: '500', textAlign: 'right' },
   backButton: { alignItems: 'center', height: 44, justifyContent: 'center', },
@@ -195,9 +181,9 @@ const styles = StyleSheet.create({
   imagePlaceholder: { alignItems: 'center', justifyContent: 'center', padding: Spacing.two },
   placeholderText: { fontSize: 12, textAlign: 'center' },
   adDetails: { alignItems: 'flex-end', flex: 1, gap: Spacing.one },
-  adTitle: { fontSize: 15, fontWeight: '600', textAlign: 'right' },
-  price: { fontSize: 14, fontWeight: '700', textAlign: 'right' },
-  adStatus: { fontSize: 12, fontWeight: '600', textAlign: 'right' },
+  adTitle: { fontSize: 14, fontWeight: '600', textAlign: 'right' },
+  price: { fontSize: 12, fontWeight: '500', textAlign: 'right' },
+  adStatus: { fontSize: 12, fontWeight: '500', textAlign: 'right' },
   publishDetails: { fontSize: 11, textAlign: 'right' },
   separator: { backgroundColor: Colors.light.border, height: StyleSheet.hairlineWidth },
   pressed: { opacity: 0.7 },
