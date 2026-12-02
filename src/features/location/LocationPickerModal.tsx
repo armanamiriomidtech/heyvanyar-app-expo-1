@@ -169,6 +169,7 @@ export function LocationPickerModal({
     ? getNodeState(currentPathIds, currentParent.type, locationsQuery.data)
     : getIranState();
   const titleType = currentParent ? nextLocationType[currentParent.type] : 'ostan';
+  const isImmediateSingleSelection = selectionMode === 'single' && maxDepth === 2;
 
   const addSelectionAction = (action: LocationSelectionAction) => {
     setConfirmError(false);
@@ -290,11 +291,49 @@ export function LocationPickerModal({
     );
   };
 
+  const handleClose = () => {
+    setPath(maxDepth == null ? getInitialPath(initialLocation) : []);
+    setConfirmError(false);
+    onClose();
+  };
+
+  const selectLocationImmediately = (location: Location) => {
+    const selectedLocation: LocationSelectionAction = {
+      key: `location:${location.id}`,
+      title: location.title,
+      whole: false,
+      pathIds: [...currentPathIds, location.id],
+      type: location.type,
+      locationId: location.id,
+      latitude: location.latitude ?? null,
+      longitude: location.longitude ?? null,
+      selected: true,
+    };
+    onConfirm([location.id], selectedLocation);
+    handleClose();
+  };
+
   const renderLocation = ({ item }: { item: Location }) => {
     const isSelectable =
       item.type === 'shahr_roosta' ||
       (maxDepth != null && currentPathIds.length + 1 >= maxDepth);
     if (isSelectable) {
+      if (isImmediateSingleSelection) {
+        return (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => selectLocationImmediately(item)}
+            style={({ pressed }) => [
+              styles.categoryRow,
+              { borderBottomColor: colors.backgroundSelected },
+              pressed ? styles.pressed : null,
+            ]}>
+            <Text style={[styles.categoryTitle, { color: colors.text }]}>{item.title}</Text>
+            <Text style={[styles.rowArrow, { color: colors.textSecondary }]}>‹</Text>
+          </Pressable>
+        );
+      }
+
       const pathIds = [...currentPathIds, item.id];
       const state = getNodeState(pathIds, item.type);
       return (
@@ -321,20 +360,20 @@ export function LocationPickerModal({
         accessibilityRole="button"
         onPress={() => setPath((previous) => [...previous, item])}
         style={({ pressed }) => [
-          styles.expandRow,
+          isImmediateSingleSelection ? styles.categoryRow : styles.expandRow,
           { borderBottomColor: colors.backgroundSelected },
           pressed ? styles.pressed : null,
         ]}>
-        <Text style={[styles.locationTitle, { color: colors.text }]}>{item.title}</Text>
+        <Text
+          style={[
+            isImmediateSingleSelection ? styles.categoryTitle : styles.locationTitle,
+            { color: colors.text },
+          ]}>
+          {item.title}
+        </Text>
         <Text style={[styles.rowArrow, { color: colors.textSecondary }]}>‹</Text>
       </Pressable>
     );
-  };
-
-  const handleClose = () => {
-    setPath(maxDepth == null ? getInitialPath(initialLocation) : []);
-    setConfirmError(false);
-    onClose();
   };
 
   const handleConfirm = () => {
@@ -353,7 +392,7 @@ export function LocationPickerModal({
   };
 
   return (
-    <Modal animationType="slide" onRequestClose={handleClose} transparent visible={visible}>
+    <Modal animationType="fade" onRequestClose={handleClose} transparent visible={visible}>
       <View style={styles.overlay}>
         <Pressable
           accessibilityLabel={strings.tabs.locationClose}
@@ -363,17 +402,25 @@ export function LocationPickerModal({
         />
         <View style={[styles.modalCard, { backgroundColor: colors.background }]}>
           <View style={styles.header}>
-            <View style={styles.modalHeader}>
-              <Pressable
-                accessibilityLabel={strings.tabs.locationClose}
-                accessibilityRole="button"
-                hitSlop={8}
-                onPress={handleClose}
-                style={[styles.headerButton, styles.closeButton]}>
-                <Text style={[styles.closeText, { color: colors.text }]}>×</Text>
-              </Pressable>
+            <View
+              style={[
+                styles.modalHeader,
+                isImmediateSingleSelection ? styles.categoryModalHeader : null,
+              ]}>
+              {!isImmediateSingleSelection ? (
+                <Pressable
+                  accessibilityLabel={strings.tabs.locationClose}
+                  accessibilityRole="button"
+                  hitSlop={8}
+                  onPress={handleClose}
+                  style={[styles.headerButton, styles.closeButton]}>
+                  <Text style={[styles.closeText, { color: colors.text }]}>×</Text>
+                </Pressable>
+              ) : null}
               <Text style={[styles.modalTitle, { color: colors.text }]}>
-                {strings.tabs.locationLevelTitles[titleType]}
+                {isImmediateSingleSelection
+                  ? currentParent?.title ?? strings.tabs.locationLevelTitles.ostan
+                  : strings.tabs.locationLevelTitles[titleType]}
               </Text>
               {path.length ? (
                 <Pressable
@@ -382,11 +429,13 @@ export function LocationPickerModal({
                   hitSlop={8}
                   onPress={() => setPath((previous) => previous.slice(0, -1))}
                   style={[styles.headerButton, styles.backButton]}>
-                  <Text style={[styles.backArrow, { color: colors.text }]}>‹</Text>
+                  <Text style={[styles.backArrow, { color: colors.text }]}>
+                    {isImmediateSingleSelection ? '←' : '‹'}
+                  </Text>
                 </Pressable>
               ) : null}
             </View>
-            {visibleSelections.length ? (
+            {!isImmediateSingleSelection && visibleSelections.length ? (
               <ScrollView
                 contentContainerStyle={styles.chipList}
                 horizontal
@@ -466,28 +515,33 @@ export function LocationPickerModal({
                 </Text>
               }
               renderItem={renderLocation}
-              style={styles.locationList}
+              style={[
+                styles.locationList,
+                isImmediateSingleSelection ? styles.categoryList : null,
+              ]}
             />
           )}
-          {confirmError ? (
+          {!isImmediateSingleSelection && confirmError ? (
             <Text accessibilityRole="alert" style={[styles.errorMessage, { color: colors.error }]}>
               {maxDepth != null && selectionMode === 'single'
                 ? strings.tabs.locationCountyRequired
                 : strings.tabs.locationSelectionError}
             </Text>
           ) : null}
-          <Pressable
-            accessibilityRole="button"
-            onPress={handleConfirm}
-            style={({ pressed }) => [
-              styles.confirmButton,
-              { backgroundColor: colors.primary },
-              pressed ? styles.pressed : null,
-            ]}>
-            <Text style={[styles.confirmButtonText, { color: colors.onPrimary }]}>
-              {strings.tabs.locationConfirm}
-            </Text>
-          </Pressable>
+          {!isImmediateSingleSelection ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={handleConfirm}
+              style={({ pressed }) => [
+                styles.confirmButton,
+                { backgroundColor: colors.primary },
+                pressed ? styles.pressed : null,
+              ]}>
+              <Text style={[styles.confirmButtonText, { color: colors.onPrimary }]}>
+                {strings.tabs.locationConfirm}
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
       </View>
     </Modal>
@@ -523,10 +577,11 @@ const styles = StyleSheet.create({
   overlay: { flex: 1, justifyContent: 'flex-end' },
   backdrop: { backgroundColor: Colors.light.overlay, opacity: 0.48 },
   modalCard: {
-    height: '70%',
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    height: '60%',
     overflow: 'hidden',
-    paddingHorizontal: Spacing.three,
-    paddingBottom: Spacing.three,
+    padding: Spacing.three,
     width: '100%',
   },
   header: { flexShrink: 0 },
@@ -536,7 +591,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     position: 'relative',
   },
-  modalTitle: { fontSize: 16, fontWeight: '500', textAlign: 'center' },
+  categoryModalHeader: { height: 48 },
+  modalTitle: { fontSize: 17, fontWeight: '700', textAlign: 'center' },
   headerButton: {
     alignItems: 'center',
     height: 40,
@@ -571,6 +627,16 @@ const styles = StyleSheet.create({
   removeChipButton: { alignItems: 'center', height: 22, justifyContent: 'center', width: 18 },
   removeChipText: { fontSize: 17, lineHeight: 20 },
   locationList: { flex: 1 },
+  categoryList: { marginTop: Spacing.two },
+  categoryRow: {
+    alignItems: 'center',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    minHeight: 48,
+    paddingHorizontal: Spacing.two,
+  },
+  categoryTitle: { flex: 1, fontSize: 15, textAlign: 'right' },
   selectWholeRow: {
     alignItems: 'center',
     flexDirection: 'row-reverse',

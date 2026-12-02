@@ -5,9 +5,12 @@ import { z } from 'zod';
 import { strings } from '@/constants/strings';
 
 import { getMediaPreviewUri } from './mediaStorage';
-import { getAdDetails, type AdDetails, type AdMedia } from './api';
+import { adTagValues, getAdDetails, type AdDetails, type AdMedia } from './api';
 
 const DRAFT_KEY = 'ad-creation-draft-v1';
+const FEATURED_DRAFT_KEY = 'ad-creation-featured-draft-v1';
+export type AdTag = (typeof adTagValues)[number];
+const adTagSchema = z.enum(adTagValues);
 const uploadStatusSchema = z.enum(['pending', 'uploading', 'uploaded', 'failed']);
 const storedPhotoSchema = z
   .object({
@@ -54,6 +57,7 @@ const storedDetailsSchema = z
   .object({
     title: z.string(),
     price: z.string(),
+    priceType: z.enum(['free', 'contract']).nullable().optional(),
     description: z.string(),
     locationId: z.number().int().positive().nullable().optional(),
     locationTitle: z.string().nullable().optional(),
@@ -67,6 +71,7 @@ const storedDraftSchema = z
   .object({
     photos: z.array(storedPhotoSchema).max(10),
     video: storedVideoSchema.nullable(),
+    tags: z.array(adTagSchema).max(2).optional(),
     category: storedCategorySchema.nullable().optional(),
     details: storedDetailsSchema.optional(),
     activeChat: z.boolean().optional(),
@@ -99,16 +104,19 @@ interface AdDraftState {
   editShortLink: string | null;
   photos: DraftPhoto[];
   video: DraftVideo | null;
+  isFeatured: boolean;
+  tags: AdTag[];
   category: DraftCategory | null;
   details: DraftDetails;
   activeChat: boolean;
   showMobile: boolean;
-  hydrate: (shortLink?: string, signal?: AbortSignal) => Promise<void>;
+  hydrate: (shortLink?: string, signal?: AbortSignal, isFeatured?: boolean) => Promise<void>;
   addPhoto: (photo: DraftPhoto) => Promise<void>;
   updatePhoto: (key: string, changes: Partial<StoredPhoto>) => Promise<void>;
   setPrimaryPhoto: (key: string) => Promise<void>;
   removePhoto: (key: string) => Promise<DraftPhoto | null>;
   setVideo: (video: DraftVideo | null) => Promise<void>;
+  setTags: (tags: AdTag[]) => Promise<void>;
   setCategory: (category: DraftCategory | null) => Promise<void>;
   setDetails: (changes: Partial<DraftDetails>) => Promise<void>;
   setAdOptions: (changes: Partial<DraftAdOptions>) => Promise<void>;
@@ -122,6 +130,7 @@ function persistDraft(
   key: string,
   photos: DraftPhoto[],
   video: DraftVideo | null,
+  tags: AdTag[],
   category: DraftCategory | null,
   details: DraftDetails,
   activeChat: boolean,
@@ -133,6 +142,7 @@ function persistDraft(
   const value = JSON.stringify({
     photos: photos.map(({ previewUri: _previewUri, ...photo }) => photo),
     video: storedVideo,
+    tags,
     category,
     details,
     activeChat,
@@ -149,6 +159,8 @@ function persistCreationDraft(
     | 'editShortLink'
     | 'photos'
     | 'video'
+    | 'isFeatured'
+    | 'tags'
     | 'category'
     | 'details'
     | 'activeChat'
@@ -157,9 +169,10 @@ function persistCreationDraft(
 ): Promise<void> {
   if (state.editShortLink !== null) return Promise.resolve();
   return persistDraft(
-    DRAFT_KEY,
+    state.isFeatured ? FEATURED_DRAFT_KEY : DRAFT_KEY,
     state.photos,
     state.video,
+    state.tags,
     state.category,
     state.details,
     state.activeChat,
@@ -252,16 +265,26 @@ function mapEditMedia(ad: AdDetails) {
         remote: true,
       }
     : null;
+  const tags: AdTag[] = (ad.tags ?? []).filter((tag) => tag !== 'HAS_VIDEO');
+  if (video) tags.push('HAS_VIDEO');
 
   return {
     photos,
     video,
+    isFeatured:
+      ad.status === 'paid' ||
+      ad.isPaid === true ||
+      tags.length > 0 ||
+      video !== null ||
+      photos.length > 5,
+    tags,
     category: ad.category
       ? { categoryId: ad.category.id, title: ad.category.title }
       : null,
     details: {
       title: ad.title,
       price: String(Number(ad.price)),
+      priceType: ad.priceType ?? null,
       description: ad.description,
       ...mapAdLocation(ad),
     },
@@ -299,10 +322,13 @@ export const useAdDraftStore = create<AdDraftState>((set, get) => ({
   editShortLink: null,
   photos: [],
   video: null,
+  isFeatured: false,
+  tags: [],
   category: null,
   details: {
     title: '',
     price: '',
+    priceType: null,
     description: '',
     locationId: null,
     locationTitle: null,
@@ -312,7 +338,7 @@ export const useAdDraftStore = create<AdDraftState>((set, get) => ({
   },
   activeChat: true,
   showMobile: true,
-  hydrate: async (shortLink, signal) => {
+  hydrate: async (shortLink, signal, isFeatured = false) => {
     const requestId = ++hydrateRequestId;
     const isCurrentRequest = () => requestId === hydrateRequestId && !signal?.aborted;
     set({ status: 'loading' });
@@ -325,17 +351,21 @@ export const useAdDraftStore = create<AdDraftState>((set, get) => ({
         return;
       }
 
-      const value = await AsyncStorage.getItem(DRAFT_KEY);
+      const draftKey = isFeatured ? FEATURED_DRAFT_KEY : DRAFT_KEY;
+      const value = await AsyncStorage.getItem(draftKey);
       if (!isCurrentRequest()) return;
       if (value === null) {
         set({
           editShortLink: null,
           photos: [],
           video: null,
+          isFeatured,
+          tags: [],
           category: null,
           details: {
             title: '',
             price: '',
+            priceType: null,
             description: '',
             locationId: null,
             locationTitle: null,
@@ -377,9 +407,12 @@ export const useAdDraftStore = create<AdDraftState>((set, get) => ({
         : null;
       if (!isCurrentRequest()) return;
       const category = parsed.data.category ?? null;
+      const tags: AdTag[] = (parsed.data.tags ?? []).filter((tag) => tag !== 'HAS_VIDEO');
+      if (video) tags.push('HAS_VIDEO');
       const details = {
         title: parsed.data.details?.title ?? '',
         price: parsed.data.details?.price ?? '',
+        priceType: parsed.data.details?.priceType ?? null,
         description: parsed.data.details?.description ?? '',
         locationId: parsed.data.details?.locationId ?? null,
         locationTitle: parsed.data.details?.locationTitle ?? null,
@@ -393,6 +426,8 @@ export const useAdDraftStore = create<AdDraftState>((set, get) => ({
       set({
         photos,
         video,
+        isFeatured,
+        tags,
         category,
         details,
         activeChat,
@@ -403,16 +438,27 @@ export const useAdDraftStore = create<AdDraftState>((set, get) => ({
       if (
         photos.some((photo, index) => photo.status !== parsed.data.photos[index]?.status) ||
         video?.status !== parsed.data.video?.status ||
+        parsed.data.tags === undefined ||
         parsed.data.activeChat === undefined ||
         parsed.data.showMobile === undefined ||
         parsed.data.details?.locationId === undefined ||
+        parsed.data.details?.priceType === undefined ||
         parsed.data.details?.locationTitle === undefined ||
         parsed.data.details?.locationSelection === undefined ||
         parsed.data.details?.locationResolved === undefined ||
         parsed.data.details?.latitude === undefined ||
         parsed.data.details?.longitude === undefined
       ) {
-        await persistDraft(DRAFT_KEY, photos, video, category, details, activeChat, showMobile);
+        await persistDraft(
+          draftKey,
+          photos,
+          video,
+          tags,
+          category,
+          details,
+          activeChat,
+          showMobile,
+        );
       }
     } catch (error) {
       if (requestId !== hydrateRequestId) return;
@@ -425,8 +471,10 @@ export const useAdDraftStore = create<AdDraftState>((set, get) => ({
     }
   },
   addPhoto: async (photo) => {
-    const { photos } = get();
-    if (photos.length >= 10) throw new Error(strings.tabs.photoLimit);
+    const { photos, isFeatured } = get();
+    if (photos.length >= (isFeatured ? 10 : 5)) {
+      throw new Error(strings.tabs.photoLimitFor(isFeatured ? 10 : 5));
+    }
     const nextPhotos = [...photos, photo];
     set({ photos: nextPhotos });
     await persistCreationDraft(get());
@@ -456,7 +504,27 @@ export const useAdDraftStore = create<AdDraftState>((set, get) => ({
     return removed;
   },
   setVideo: async (video) => {
-    set({ video });
+    const current = get();
+    if (video && !current.isFeatured) {
+      throw new Error(strings.tabs.featuredAdVideoOnly);
+    }
+    if (video && current.tags.filter((tag) => tag !== 'HAS_VIDEO').length >= 2) {
+      throw new Error(strings.tabs.featuredTagLimit);
+    }
+    const tags = video
+      ? [...current.tags.filter((tag) => tag !== 'HAS_VIDEO'), 'HAS_VIDEO' as const]
+      : current.tags.filter((tag) => tag !== 'HAS_VIDEO');
+    set({ video, tags });
+    await persistCreationDraft(get());
+  },
+  setTags: async (tags) => {
+    const current = get();
+    const uniqueTags = [...new Set(tags)];
+    const syncedTags = current.video
+      ? [...uniqueTags.filter((tag) => tag !== 'HAS_VIDEO'), 'HAS_VIDEO' as const]
+      : uniqueTags.filter((tag) => tag !== 'HAS_VIDEO');
+    if (syncedTags.length > 2) throw new Error(strings.tabs.featuredTagLimit);
+    set({ tags: syncedTags });
     await persistCreationDraft(get());
   },
   setCategory: async (category) => {
@@ -473,22 +541,26 @@ export const useAdDraftStore = create<AdDraftState>((set, get) => ({
     const { activeChat, showMobile } = get();
     const nextActiveChat = changes.activeChat ?? activeChat;
     const nextShowMobile = changes.showMobile ?? showMobile;
-    if (!nextActiveChat && !nextShowMobile) return;
     set({ activeChat: nextActiveChat, showMobile: nextShowMobile });
     await persistCreationDraft(get());
   },
   clearDraft: async () => {
     await writeQueue;
-    const { editShortLink, photos, video } = get();
-    if (editShortLink === null) await AsyncStorage.removeItem(DRAFT_KEY);
+    const { editShortLink, photos, video, isFeatured } = get();
+    if (editShortLink === null) {
+      await AsyncStorage.removeItem(isFeatured ? FEATURED_DRAFT_KEY : DRAFT_KEY);
+    }
     set({
       editShortLink: null,
       photos: [],
       video: null,
+      isFeatured: false,
+      tags: [],
       category: null,
       details: {
         title: '',
         price: '',
+        priceType: null,
         description: '',
         locationId: null,
         locationTitle: null,

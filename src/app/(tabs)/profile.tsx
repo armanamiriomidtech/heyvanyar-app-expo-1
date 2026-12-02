@@ -59,6 +59,13 @@ export default function ProfileScreen() {
     }
   };
 
+  const fullName = profileQuery.data
+    ? [profileQuery.data.name, profileQuery.data.family]
+        .map((part) => part.trim())
+        .filter(Boolean)
+        .join(' ')
+    : '';
+
   if (status !== 'authenticated') return null;
 
   return (
@@ -69,6 +76,7 @@ export default function ProfileScreen() {
             <SymbolView
               name={{ ios: 'person.crop.circle.fill', android: 'account_circle', web: 'account_circle' }}
               size={76}
+              style={styles.avatarSymbol}
               tintColor={colors.iconMuted}
             />
           </View>
@@ -89,23 +97,30 @@ export default function ProfileScreen() {
               </Pressable>
             </View>
           ) : (
-            <Pressable
-              accessibilityLabel={strings.tabs.profileAccount}
-              accessibilityRole="button"
-              onPress={() => setShowAccountMenu(true)}
-              style={({ pressed }) => [
-                styles.mobileButton,
-                pressed ? styles.pressed : null,
-              ]}>
-              <Text style={[styles.mobile, { color: colors.text }]}>
-                {profileQuery.data.mobile}
-              </Text>
-              <SymbolView
-                name={{ ios: 'chevron.down', android: 'expand_more', web: 'expand_more' }}
-                size={18}
-                tintColor={colors.textSecondary}
-              />
-            </Pressable>
+            <>
+              {fullName ? (
+                <Text style={[styles.fullName, { color: colors.text }]}>
+                  {fullName}
+                </Text>
+              ) : null}
+              <Pressable
+                accessibilityLabel={strings.tabs.profileAccount}
+                accessibilityRole="button"
+                onPress={() => setShowAccountMenu(true)}
+                style={({ pressed }) => [
+                  styles.mobileButton,
+                  pressed ? styles.pressed : null,
+                ]}>
+                <Text style={[styles.mobile, { color: colors.text }]}>
+                  {profileQuery.data.mobile}
+                </Text>
+                <SymbolView
+                  name={{ ios: 'chevron.down', android: 'expand_more', web: 'expand_more' }}
+                  size={18}
+                  tintColor={colors.textSecondary}
+                />
+              </Pressable>
+            </>
           )}
         </View>
 
@@ -118,21 +133,20 @@ export default function ProfileScreen() {
           />
           <ProfileMenuItem
             colors={colors}
-            icon={{ ios: 'plus.app.fill', android: 'add_box', web: 'add_box' }}
-            label={strings.tabs.createAdMenu}
-            onPress={() =>
-              router.push({ pathname: '/(tabs)/ads', params: { shortLink: '' } })
-            }
+            icon={{ ios: 'creditcard', android: 'credit_card', web: 'credit_card' }}
+            label={strings.tabs.myPaymentsMenu}
+            onPress={() => router.push('/payments')}
           />
           <ProfileMenuItem
             colors={colors}
-            icon={{
-              ios: 'bubble.left.and.bubble.right.fill',
-              android: 'chat',
-              web: 'chat',
-            }}
-            label={strings.tabs.chatMenu}
-            onPress={() => router.push('/(tabs)/chat')}
+            icon={{ ios: 'sparkles', android: 'stars', web: 'stars' }}
+            label={strings.tabs.featuredCreateAdTitle}
+            onPress={() =>
+              router.push({
+                pathname: '/(tabs)/ads',
+                params: { shortLink: '', featured: 'true' },
+              })
+            }
           />
         </View>
 
@@ -159,7 +173,7 @@ export default function ProfileScreen() {
               size={22}
               tintColor={colors.error}
             />
-            <Text style={[styles.menuText, { color: colors.error }]}>
+            <Text style={[styles.menuText, { color: colors.text }]}>
               {strings.tabs.logout}
             </Text>
           </View>
@@ -317,6 +331,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 96,
   },
+  avatarSymbol: { height: 76, width: 76 },
+  fullName: { fontSize: 12, fontWeight: '500', textAlign: 'center' },
   mobile: { fontSize: 14, fontWeight: '500', textAlign: 'center' },
   menu: { gap: Spacing.two, marginTop: Spacing.three },
   menuItem: {

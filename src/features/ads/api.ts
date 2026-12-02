@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { strings } from '@/constants/strings';
 import { http } from '@/services/http';
 
+export const adTagValues = ['URGENT', 'DISCOUNTED', 'HAS_VIDEO', 'NEGOTIABLE'] as const;
+
 // const adSchema = z
 //   .object({
 //     id: z.number().int(),
@@ -134,6 +136,7 @@ const adStatusSchema = z.enum([
   'expired',
   'reported',
   'published',
+  'paid',
 ]);
 
 export const reportReasonValues = [
@@ -165,6 +168,8 @@ const myAdSchema = z
     title: z.string().min(1),
     price: z.string().regex(/^\d+(?:\.\d+)?$/),
     status: adStatusSchema.optional(),
+    isPaid: z.boolean().optional(),
+    tags: z.array(z.enum(adTagValues)).max(2).optional(),
     publishAt: z.string().min(1).optional(),
     location: z
       .object({
@@ -211,9 +216,12 @@ const adDetailsSchema = z
     shortLink: z.string().min(1),
     title: z.string().min(1),
     price: z.string().regex(/^\d+(?:\.\d+)?$/),
+    priceType: z.enum(['free', 'contract']).nullable().optional(),
     description: z.string(),
     publishAt: z.string().min(1),
     status: adStatusSchema.optional(),
+    isPaid: z.boolean().optional(),
+    tags: z.array(z.enum(adTagValues)).max(2).optional(),
     latitude: z.number().min(-90).max(90).nullable().optional(),
     longitude: z.number().min(-180).max(180).nullable().optional(),
     locationId: z.number().int().positive().nullable().optional(),

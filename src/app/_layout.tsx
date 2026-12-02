@@ -131,6 +131,9 @@ function AuthNavigation() {
     if (rootSegment === 'my-ads' || rootSegment === 'my-profile') {
       return <Redirect href="/(auth)/login" />;
     }
+    if (rootSegment === 'payments' || rootSegment === 'payment') {
+      return <Redirect href="/(auth)/login" />;
+    }
     if (
       rootSegment !== '(auth)' &&
       rootSegment !== '(tabs)' &&
@@ -152,6 +155,8 @@ function AuthNavigation() {
       rootSegment !== 'ad-stage-three' &&
       rootSegment !== 'my-ads' &&
       rootSegment !== 'my-profile' &&
+      rootSegment !== 'payments' &&
+      rootSegment !== 'payment' &&
       rootSegment !== 'ad' &&
       rootSegment !== 'chat'
     ) {
@@ -166,6 +171,8 @@ function AuthNavigation() {
       <Stack.Screen name="ad-stage-two" />
       <Stack.Screen name="ad-stage-three" />
       <Stack.Screen name="my-ads" />
+      <Stack.Screen name="payments" />
+      <Stack.Screen name="payment" />
       <Stack.Screen name="ad" />
       <Stack.Screen name="chat" />
     </Stack>

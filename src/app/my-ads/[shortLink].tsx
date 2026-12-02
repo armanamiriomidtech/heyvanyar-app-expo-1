@@ -43,6 +43,7 @@ export default function MyAdManagementScreen() {
   });
   const adId = adQuery.data?.id;
   const isDeleted = adQuery.data?.status === 'deleted';
+  const isPaid = adQuery.data?.status === 'paid' || adQuery.data?.isPaid === true;
   const adStatus = getAdStatusDisplay(adQuery.data?.status);
   const viewStatsQuery = useQuery({
     queryKey: ['ad-view-stats', adId],
@@ -218,6 +219,19 @@ export default function MyAdManagementScreen() {
           />
           {isDeleted ? null : (
             <>
+              {!isPaid ? (
+                <MenuItem
+                  colors={colors}
+                  label={strings.tabs.adUpgradeMenu}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/payments/upgrade/[shortLink]',
+                      params: { shortLink },
+                    })
+                  }
+                  symbol="creditcard"
+                />
+              ) : null}
               <MenuItem
                 colors={colors}
                 label={strings.tabs.editAd}
@@ -352,7 +366,7 @@ function MenuItem({
   disabled?: boolean;
   label: string;
   onPress: () => void;
-  symbol?: 'eye' | 'pencil' | 'trash';
+  symbol?: 'eye' | 'pencil' | 'trash' | 'creditcard';
 }) {
   return (
     <Pressable
@@ -372,8 +386,22 @@ function MenuItem({
         <SymbolView
           name={{
             ios: symbol,
-            android: symbol === 'eye' ? 'visibility' : symbol === 'pencil' ? 'edit' : 'delete',
-            web: symbol === 'eye' ? 'visibility' : symbol === 'pencil' ? 'edit' : 'delete',
+            android:
+              symbol === 'eye'
+                ? 'visibility'
+                : symbol === 'pencil'
+                  ? 'edit'
+                  : symbol === 'trash'
+                    ? 'delete'
+                    : 'credit_card',
+            web:
+              symbol === 'eye'
+                ? 'visibility'
+                : symbol === 'pencil'
+                  ? 'edit'
+                  : symbol === 'trash'
+                    ? 'delete'
+                    : 'credit_card',
           }}
           size={20}
           tintColor={destructive ? colors.error : colors.secondary}

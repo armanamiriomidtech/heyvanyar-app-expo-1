@@ -34,12 +34,18 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useAuthStore } from '@/store/authStore';
 
 export default function AdsScreen() {
-  const { shortLink: rawShortLink } = useLocalSearchParams<{ shortLink?: string | string[] }>();
+  const {
+    shortLink: rawShortLink,
+    featured: rawFeatured,
+  } = useLocalSearchParams<{ shortLink?: string | string[]; featured?: string | string[] }>();
   const shortLink = Array.isArray(rawShortLink) ? rawShortLink[0] : rawShortLink;
+  const featuredParam = Array.isArray(rawFeatured) ? rawFeatured[0] : rawFeatured;
+  const requestedFeatured = !shortLink && featuredParam === 'true';
   const authStatus = useAuthStore((state) => state.status);
   const draftStatus = useAdDraftStore((state) => state.status);
   const photos = useAdDraftStore((state) => state.photos);
   const video = useAdDraftStore((state) => state.video);
+  const isFeatured = useAdDraftStore((state) => state.isFeatured);
   const category = useAdDraftStore((state) => state.category);
   const details = useAdDraftStore((state) => state.details);
   const hydrate = useAdDraftStore((state) => state.hydrate);
@@ -84,12 +90,14 @@ export default function AdsScreen() {
         const needsHydration =
           draft.status === 'idle' ||
           (draft.status === 'ready' &&
-            (shortLink ? draft.editShortLink !== shortLink : draft.editShortLink !== null));
+            (shortLink
+              ? draft.editShortLink !== shortLink
+              : draft.editShortLink !== null || draft.isFeatured !== requestedFeatured));
         if (!needsHydration || controller) return;
 
         const requestController = new AbortController();
         controller = requestController;
-        void hydrate(shortLink, requestController.signal)
+        void hydrate(shortLink, requestController.signal, requestedFeatured)
           .catch((error: unknown) => {
             if (isFocused && !requestController.signal.aborted) {
               setErrorMessage(getAuthErrorMessage(error, strings.tabs.draftRestoreError));
@@ -107,7 +115,7 @@ export default function AdsScreen() {
         unsubscribe();
         controller?.abort();
       };
-    }, [authStatus, hydrate, shortLink]),
+    }, [authStatus, hydrate, requestedFeatured, shortLink]),
   );
 
   const setUploadError = useCallback((error: unknown) => {
@@ -229,15 +237,19 @@ export default function AdsScreen() {
     if (!category || !isDescriptionValid || hasPendingUpload || isPicking) return;
     router.push(
       shortLink
-        ? { pathname: '/ad-stage-two', params: { shortLink } }
-        : { pathname: '/ad-stage-two', params: { shortLink: '' } },
+        ? { pathname: '/ad-stage-two', params: { shortLink, featured: isFeatured ? 'true' : 'false' } }
+        : {
+            pathname: '/ad-stage-two',
+            params: { shortLink: '', featured: isFeatured ? 'true' : 'false' },
+          },
     );
   };
 
   const handleAddPhoto = async () => {
     if (pickerLock.current) return;
-    if (useAdDraftStore.getState().photos.length >= 10) {
-      setErrorMessage(strings.tabs.photoLimit);
+    const photoLimit = useAdDraftStore.getState().isFeatured ? 10 : 5;
+    if (useAdDraftStore.getState().photos.length >= photoLimit) {
+      setErrorMessage(strings.tabs.photoLimitFor(photoLimit));
       return;
     }
 
@@ -557,7 +569,7 @@ export default function AdsScreen() {
           accessibilityRole="button"
           onPress={() => {
             setErrorMessage('');
-            void hydrate(shortLink).catch((error: unknown) =>
+            void hydrate(shortLink, undefined, requestedFeatured).catch((error: unknown) =>
               setErrorMessage(getAuthErrorMessage(error, strings.tabs.draftRestoreError)),
             );
           }}
@@ -576,7 +588,11 @@ export default function AdsScreen() {
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         <View style={styles.titleRow}>
           <Text style={[styles.title, { color: colors.text }]}>
-            {shortLink ? strings.tabs.editAdDetailsTitle : strings.tabs.createAdTitle}
+            {shortLink
+              ? strings.tabs.editAdDetailsTitle
+              : isFeatured
+                ? strings.tabs.featuredCreateAdTitle
+                : strings.tabs.createAdTitle}
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -625,7 +641,7 @@ export default function AdsScreen() {
           ) : null}
         </View>
         <Text style={[styles.helper, { color: colors.textSecondary }]}>
-          {strings.tabs.adMediaOptional}
+          {strings.tabs.adMediaOptional(isFeatured)}
         </Text>
 
         <View style={styles.section}>
@@ -634,11 +650,11 @@ export default function AdsScreen() {
               {strings.tabs.photosTitle}
             </Text>
             <Text style={[styles.counter, { color: colors.textSecondary }]}>
-              {photos.length}/10
+              {photos.length}/{isFeatured ? 10 : 5}
             </Text>
           </View>
           <Text style={[styles.helper, { color: colors.textSecondary }]}>
-            {strings.tabs.photosDescription}
+            {strings.tabs.photosDescription(isFeatured ? 10 : 5)}
           </Text>
 
           <View style={styles.photoList}>
@@ -712,7 +728,7 @@ export default function AdsScreen() {
               </View>
             ))}
 
-            {photos.length < 10 ? (
+            {photos.length < (isFeatured ? 10 : 5) ? (
               <Pressable
                 accessibilityLabel={strings.tabs.addPhoto}
                 accessibilityRole="button"
@@ -742,7 +758,7 @@ export default function AdsScreen() {
           ) : null}
         </View>
 
-        <View style={styles.section}>
+        {isFeatured ? <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: colors.text }]}>
             {strings.tabs.videoTitle}
           </Text>
@@ -806,7 +822,7 @@ export default function AdsScreen() {
               </View>
             </>
           ) : null}
-        </View>
+        </View> : null}
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: colors.text }]}>
             {strings.tabs.adDescriptionLabel}

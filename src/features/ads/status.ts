@@ -10,6 +10,8 @@ export function getAdStatusDisplay(
     case 'created':
     case 'updated':
       return { label: strings.tabs.myAdStatusPending, color: '#B77900' };
+    case 'paid':
+      return { label: strings.tabs.myAdStatusPaid, color: Colors.light.success };
     case 'deleted':
       return { label: strings.tabs.myAdStatusInactive, color: Colors.light.error };
     case 'expired':

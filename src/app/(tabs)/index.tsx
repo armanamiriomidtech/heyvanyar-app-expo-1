@@ -565,7 +565,7 @@ function CategoryChip({
       style={({ pressed }) => [
         styles.categoryChip,
         active
-          ? { backgroundColor: colors.primary, borderColor: colors.primary }
+          ? { backgroundColor: colors.primary, borderColor: colors.primary, borderWidth: 0 }
           : { borderColor: colors.backgroundSelected },
         pressed ? styles.pressed : null,
       ]}>

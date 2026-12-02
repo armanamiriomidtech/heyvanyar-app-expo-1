@@ -2,10 +2,12 @@ import { z } from 'zod';
 
 import { strings } from '@/constants/strings';
 import { http } from '@/services/http';
+import type { AdTag } from './draftStore';
 
 export interface CreateAdRequest {
   title: string;
   price: string;
+  priceType?: 'free' | 'contract';
   description: string;
   locationId: number;
   latitude: number;
@@ -14,6 +16,8 @@ export interface CreateAdRequest {
   images: number[];
   mainImageId?: number;
   videoStoredName?: string;
+  tags?: AdTag[];
+  isPremium?: boolean;
   activeChat: boolean;
   showMobile: boolean;
 }

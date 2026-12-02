@@ -16,7 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppText as Text } from '@/components/app-text';
 import { strings } from '@/constants/strings';
 import { Colors, FontFamilies, Spacing } from '@/constants/theme';
-import { useAdDraftStore, type DraftDetails } from '@/features/ads/draftStore';
+import { useAdDraftStore, type AdTag, type DraftDetails } from '@/features/ads/draftStore';
 import {
   formatPriceWithCommas,
   MAX_AD_PRICE,
@@ -27,13 +27,28 @@ import { LocationPickerModal } from '@/features/location/LocationPickerModal';
 import type { LocationSelectionAction } from '@/features/location/locationApi';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
+const featuredTagLabels: Record<AdTag, string> = {
+  URGENT: strings.tabs.featuredTagUrgent,
+  DISCOUNTED: strings.tabs.featuredTagDiscounted,
+  HAS_VIDEO: strings.tabs.featuredTagHasVideo,
+  NEGOTIABLE: strings.tabs.featuredTagNegotiable,
+};
+
 export default function AdStageTwoScreen() {
-  const { shortLink: rawShortLink } = useLocalSearchParams<{ shortLink?: string | string[] }>();
+  const {
+    shortLink: rawShortLink,
+    featured: rawFeatured,
+  } = useLocalSearchParams<{ shortLink?: string | string[]; featured?: string | string[] }>();
   const shortLink = Array.isArray(rawShortLink) ? rawShortLink[0] : rawShortLink;
+  const featuredParam = Array.isArray(rawFeatured) ? rawFeatured[0] : rawFeatured;
+  const requestedFeatured = !shortLink && featuredParam === 'true';
   const draftStatus = useAdDraftStore((state) => state.status);
+  const isFeatured = useAdDraftStore((state) => state.isFeatured);
+  const tags = useAdDraftStore((state) => state.tags);
   const details = useAdDraftStore((state) => state.details);
   const hydrate = useAdDraftStore((state) => state.hydrate);
   const setDetails = useAdDraftStore((state) => state.setDetails);
+  const setTags = useAdDraftStore((state) => state.setTags);
   const [errorMessage, setErrorMessage] = useState('');
   const [priceLimitError, setPriceLimitError] = useState(false);
   const [didAttemptContinue, setDidAttemptContinue] = useState(false);
@@ -45,13 +60,15 @@ export default function AdStageTwoScreen() {
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
   const titleLength = details.title.trim().length;
   const priceAmount = Number(details.price);
+  const priceType = details.priceType ?? null;
   const descriptionLength = details.description.trim().length;
   const isTitleValid = titleLength >= 3 && titleLength <= 100;
   const isPriceValid =
-    /^[0-9]+$/.test(details.price) &&
-    priceAmount > 0 &&
-    priceAmount <= MAX_AD_PRICE &&
-    !priceLimitError;
+    priceType !== null ||
+    (/^[0-9]+$/.test(details.price) &&
+      priceAmount > 0 &&
+      priceAmount <= MAX_AD_PRICE &&
+      !priceLimitError);
   const isFormValid =
     details.locationId != null &&
     isTitleValid &&
@@ -68,12 +85,14 @@ export default function AdStageTwoScreen() {
         const needsHydration =
           draft.status === 'idle' ||
           (draft.status === 'ready' &&
-            (shortLink ? draft.editShortLink !== shortLink : draft.editShortLink !== null));
+            (shortLink
+              ? draft.editShortLink !== shortLink
+              : draft.editShortLink !== null || draft.isFeatured !== requestedFeatured));
         if (!needsHydration || controller) return;
 
         const requestController = new AbortController();
         controller = requestController;
-        void hydrate(shortLink, requestController.signal)
+        void hydrate(shortLink, requestController.signal, requestedFeatured)
           .catch((error: unknown) => {
             if (isFocused && !requestController.signal.aborted) {
               setErrorMessage(getAuthErrorMessage(error, strings.tabs.draftRestoreError));
@@ -92,7 +111,7 @@ export default function AdStageTwoScreen() {
         unsubscribe();
         controller?.abort();
       };
-    }, [hydrate, shortLink]),
+    }, [hydrate, requestedFeatured, shortLink]),
   );
 
   const updateDetails = (changes: Partial<DraftDetails>) => {
@@ -150,11 +169,29 @@ export default function AdStageTwoScreen() {
     const digits = normalizeDigits(value).replace(/\D/g, '').replace(/^0+(?=\d)/, '');
     if (digits && Number(digits) > MAX_AD_PRICE) {
       setPriceLimitError(true);
+      updateDetails({ priceType: null });
       return;
     }
 
     setPriceLimitError(false);
-    updateDetails({ price: digits });
+    updateDetails({ price: digits, priceType: null });
+  };
+
+  const togglePriceType = (nextType: 'free' | 'contract') => {
+    setPriceLimitError(false);
+    updateDetails({ priceType: priceType === nextType ? null : nextType });
+  };
+
+  const toggleFeaturedTag = (tag: AdTag) => {
+    if (tag === 'HAS_VIDEO') return;
+    setErrorMessage('');
+    const currentTags = useAdDraftStore.getState().tags;
+    const nextTags = currentTags.includes(tag)
+      ? currentTags.filter((currentTag) => currentTag !== tag)
+      : [...currentTags, tag];
+    void setTags(nextTags).catch((error: unknown) =>
+      setErrorMessage(getAuthErrorMessage(error, strings.tabs.featuredTagLimit)),
+    );
   };
 
   const continueToMap = () => {
@@ -162,8 +199,14 @@ export default function AdStageTwoScreen() {
     if (!isFormValid || errorMessage) return;
     router.push(
       shortLink
-        ? { pathname: '/ad-stage-three', params: { shortLink } }
-        : { pathname: '/ad-stage-three', params: { shortLink: '' } },
+        ? {
+            pathname: '/ad-stage-three',
+            params: { shortLink, featured: isFeatured ? 'true' : 'false' },
+          }
+        : {
+            pathname: '/ad-stage-three',
+            params: { shortLink: '', featured: isFeatured ? 'true' : 'false' },
+          },
     );
   };
 
@@ -186,7 +229,7 @@ export default function AdStageTwoScreen() {
           accessibilityRole="button"
           onPress={() => {
             setErrorMessage('');
-            void hydrate(shortLink).catch((error: unknown) =>
+            void hydrate(shortLink, undefined, requestedFeatured).catch((error: unknown) =>
               setErrorMessage(getAuthErrorMessage(error, strings.tabs.draftRestoreError)),
             );
           }}
@@ -270,21 +313,59 @@ export default function AdStageTwoScreen() {
               maxLength={15}
               keyboardType="number-pad"
               onChangeText={handlePriceChange}
-              placeholder={strings.tabs.adPricePlaceholder}
+              placeholder={
+                priceType === 'free'
+                  ? strings.tabs.adPriceFree
+                  : priceType === 'contract'
+                    ? strings.tabs.adPriceContract
+                    : strings.tabs.adPricePlaceholder
+              }
               placeholderTextColor={colors.textSecondary}
               style={[
                 styles.input,
                 { backgroundColor: colors.backgroundElement, color: colors.text },
               ]}
               textAlign="right"
-              value={formatPriceWithCommas(details.price)}
+              value={priceType === null ? formatPriceWithCommas(details.price) : ''}
             />
-            {priceInWords ? (
+            <View style={styles.priceOptions}>
+              {([
+                ['free', strings.tabs.adPriceFree],
+                ['contract', strings.tabs.adPriceContract],
+              ] as const).map(([type, label]) => {
+                const selected = priceType === type;
+                return (
+                  <Pressable
+                    key={type}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: selected }}
+                    onPress={() => togglePriceType(type)}
+                    style={({ pressed }) => [
+                      styles.priceOption,
+                      { backgroundColor: colors.backgroundElement },
+                      pressed ? styles.pressed : null,
+                    ]}>
+                    <Text style={[styles.priceOptionLabel, { color: colors.text }]}>{label}</Text>
+                    <View
+                      style={[
+                        styles.checkbox,
+                        {
+                          borderColor: selected ? colors.primary : colors.textSecondary,
+                          backgroundColor: selected ? colors.primary : 'transparent',
+                        },
+                      ]}>
+                      {selected ? <Text style={{ color: colors.onPrimary }}>✓</Text> : null}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {priceInWords && priceType === null ? (
               <Text style={[styles.priceInWords, { color: colors.textSecondary }]}>
                 {priceInWords}
               </Text>
             ) : null}
-            {priceLimitError || (didAttemptContinue && !isPriceValid) ? (
+            {priceType === null && (priceLimitError || (didAttemptContinue && !isPriceValid)) ? (
               <Text style={[styles.fieldError, { color: colors.error }]}>
                 {priceLimitError || priceAmount > MAX_AD_PRICE
                   ? strings.tabs.adPriceMaximumHint
@@ -294,6 +375,49 @@ export default function AdStageTwoScreen() {
               </Text>
             ) : null}
           </View>
+
+          {isFeatured ? (
+            <View style={styles.tagSection}>
+              <Text style={[styles.label, { color: colors.text }]}>
+                {strings.tabs.featuredTagsTitle}
+              </Text>
+              {(['URGENT', 'DISCOUNTED', 'HAS_VIDEO', 'NEGOTIABLE'] as const).map((tag) => {
+                const isVideoTag = tag === 'HAS_VIDEO';
+                const selected = tags.includes(tag);
+                return (
+                  <Pressable
+                    key={tag}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: selected, disabled: isVideoTag }}
+                    disabled={isVideoTag}
+                    onPress={() => toggleFeaturedTag(tag)}
+                    style={({ pressed }) => [
+                      styles.tagOption,
+                      { backgroundColor: colors.backgroundElement },
+                      isVideoTag ? styles.disabled : null,
+                      pressed && !isVideoTag ? styles.pressed : null,
+                    ]}>
+                    <Text style={[styles.tagLabel, { color: colors.text }]}>
+                      {featuredTagLabels[tag]}
+                    </Text>
+                    <View
+                      style={[
+                        styles.checkbox,
+                        {
+                          borderColor: selected ? colors.primary : colors.textSecondary,
+                          backgroundColor: selected ? colors.primary : 'transparent',
+                        },
+                      ]}>
+                      {selected ? <Text style={{ color: colors.onPrimary }}>✓</Text> : null}
+                    </View>
+                  </Pressable>
+                );
+              })}
+              <Text style={[styles.tagHint, { color: colors.textSecondary }]}>
+                {strings.tabs.featuredTagVideoHint}
+              </Text>
+            </View>
+          ) : null}
 
           {errorMessage ? (
             <Text accessibilityRole="alert" style={[styles.error, { color: colors.error }]}>
@@ -308,8 +432,14 @@ export default function AdStageTwoScreen() {
             onPress={() =>
               router.replace(
                 shortLink
-                  ? { pathname: '/(tabs)/ads', params: { shortLink } }
-                  : { pathname: '/(tabs)/ads', params: { shortLink: '' } },
+                  ? {
+                      pathname: '/(tabs)/ads',
+                      params: { shortLink, featured: isFeatured ? 'true' : 'false' },
+                    }
+                  : {
+                      pathname: '/(tabs)/ads',
+                      params: { shortLink: '', featured: isFeatured ? 'true' : 'false' },
+                    },
               )
             }
             style={({ pressed }) => [
@@ -369,6 +499,35 @@ const styles = StyleSheet.create({
   scrollContent: { flexGrow: 1, gap: Spacing.four, padding: Spacing.four },
   title: { fontSize: 16, fontWeight: '700', textAlign: 'right' },
   field: { gap: Spacing.two },
+  priceOptions: { gap: Spacing.two },
+  priceOption: {
+    alignItems: 'center',
+    borderRadius: 10,
+    flexDirection: 'row-reverse',
+    justifyContent: 'space-between',
+    minHeight: 48,
+    paddingHorizontal: Spacing.three,
+  },
+  priceOptionLabel: { fontSize: 14, textAlign: 'right' },
+  tagSection: { gap: Spacing.two },
+  tagOption: {
+    alignItems: 'center',
+    borderRadius: 10,
+    flexDirection: 'row-reverse',
+    justifyContent: 'space-between',
+    minHeight: 50,
+    paddingHorizontal: Spacing.three,
+  },
+  tagLabel: { fontSize: 14, textAlign: 'right' },
+  tagHint: { fontSize: 12, textAlign: 'right' },
+  checkbox: {
+    alignItems: 'center',
+    borderRadius: 5,
+    borderWidth: 1,
+    height: 22,
+    justifyContent: 'center',
+    width: 22,
+  },
   label: { fontSize: 14, fontWeight: '500', textAlign: 'right' },
   input: {
     borderRadius: 10,

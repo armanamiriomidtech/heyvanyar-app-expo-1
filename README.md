@@ -83,3 +83,13 @@ value from `client.handshake.auth`; browsers cannot set a custom Cookie header.
 Restart Expo after changing local environment files. Build with
 `npx eas-cli build --profile development` for development or
 `npx eas-cli build --profile production` for production.
+
+## Payments
+
+Zarinpal payments are started through the authenticated payments API. The app
+opens the returned payment URL and verifies the result with the payment status
+API; it does not call the gateway callback itself. Configure the backend
+`MOBILE_PAYMENT_RETURN_URL` as `heyvanyar://payment/result` and make sure
+`API_PUBLIC_URL` is reachable by Zarinpal. Keep gateway credentials on the
+server. The Expo scheme is `heyvanyar`; rebuild the native app after changing
+the scheme so the deep link is registered.

@@ -7,7 +7,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -26,14 +25,20 @@ import { HttpError } from '@/services/http';
 import { NeshanMap } from '../features/location/NeshanMap';
 
 export default function AdStageThreeScreen() {
-  const { shortLink: rawShortLink } = useLocalSearchParams<{ shortLink?: string | string[] }>();
+  const {
+    shortLink: rawShortLink,
+    featured: rawFeatured,
+  } = useLocalSearchParams<{ shortLink?: string | string[]; featured?: string | string[] }>();
   const shortLink = Array.isArray(rawShortLink) ? rawShortLink[0] : rawShortLink;
+  const featuredParam = Array.isArray(rawFeatured) ? rawFeatured[0] : rawFeatured;
+  const requestedFeatured = !shortLink && featuredParam === 'true';
   const queryClient = useQueryClient();
   const draftStatus = useAdDraftStore((state) => state.status);
   const category = useAdDraftStore((state) => state.category);
   const details = useAdDraftStore((state) => state.details);
   const photos = useAdDraftStore((state) => state.photos);
   const video = useAdDraftStore((state) => state.video);
+  const isFeatured = useAdDraftStore((state) => state.isFeatured);
   const activeChat = useAdDraftStore((state) => state.activeChat);
   const showMobile = useAdDraftStore((state) => state.showMobile);
   const hydrate = useAdDraftStore((state) => state.hydrate);
@@ -56,12 +61,14 @@ export default function AdStageThreeScreen() {
         const needsHydration =
           draft.status === 'idle' ||
           (draft.status === 'ready' &&
-            (shortLink ? draft.editShortLink !== shortLink : draft.editShortLink !== null));
+            (shortLink
+              ? draft.editShortLink !== shortLink
+              : draft.editShortLink !== null || draft.isFeatured !== requestedFeatured));
         if (!needsHydration || controller) return;
 
         const requestController = new AbortController();
         controller = requestController;
-        void hydrate(shortLink, requestController.signal)
+        void hydrate(shortLink, requestController.signal, requestedFeatured)
           .catch((error: unknown) => {
             if (isFocused && !requestController.signal.aborted) {
               setErrorMessage(getAuthErrorMessage(error, strings.tabs.draftRestoreError));
@@ -80,7 +87,7 @@ export default function AdStageThreeScreen() {
         unsubscribe();
         controller?.abort();
       };
-    }, [hydrate, shortLink]),
+    }, [hydrate, requestedFeatured, shortLink]),
   );
 
   const hasUnreadyPhoto = photos.some(
@@ -108,13 +115,13 @@ export default function AdStageThreeScreen() {
   const titleLength = details.title.trim().length;
   const descriptionLength = details.description.trim().length;
   const price = Number(details.price);
+  const isSpecialPrice = details.priceType === 'free' || details.priceType === 'contract';
   const isDetailsValid =
     details.locationId != null &&
     titleLength >= 3 &&
     titleLength <= 100 &&
-    /^[0-9]+$/.test(details.price) &&
-    price > 0 &&
-    price <= MAX_AD_PRICE &&
+    (isSpecialPrice ||
+      (/^[0-9]+$/.test(details.price) && price > 0 && price <= MAX_AD_PRICE)) &&
     descriptionLength >= 10 &&
     descriptionLength <= 1000;
   const isPublishReady =
@@ -125,11 +132,6 @@ export default function AdStageThreeScreen() {
     hasContactOption;
 
   const updateContactOptions = (changes: { activeChat?: boolean; showMobile?: boolean }) => {
-    const current = useAdDraftStore.getState();
-    const nextActiveChat = changes.activeChat ?? current.activeChat;
-    const nextShowMobile = changes.showMobile ?? current.showMobile;
-    if (!nextActiveChat && !nextShowMobile) return;
-
     setErrorMessage('');
     void setAdOptions(changes).catch((error: unknown) =>
       setErrorMessage(getAuthErrorMessage(error, strings.tabs.adDetailsSaveError)),
@@ -154,6 +156,9 @@ export default function AdStageThreeScreen() {
       (shortLink && draft.editShortLink !== shortLink) ||
       draft.details.locationId == null ||
       !isDetailsValid ||
+      draft.photos.length > (draft.isFeatured ? 10 : 5) ||
+      (!draft.isFeatured && (draft.video !== null || draft.tags.length > 0)) ||
+      draft.tags.length > 2 ||
       !validPhotos ||
       !validVideo ||
       (!draft.activeChat && !draft.showMobile)
@@ -179,7 +184,8 @@ export default function AdStageThreeScreen() {
       );
       const request = {
         title: draft.details.title,
-        price: draft.details.price,
+        price: draft.details.priceType ? '0' : draft.details.price,
+        ...(draft.details.priceType ? { priceType: draft.details.priceType } : {}),
         description: draft.details.description,
         locationId: draft.details.locationId,
         latitude: draft.details.latitude,
@@ -188,6 +194,7 @@ export default function AdStageThreeScreen() {
         images,
         ...(images.length > 0 ? { mainImageId: images[0] } : {}),
         ...(draft.video?.storedName ? { videoStoredName: draft.video.storedName } : {}),
+        ...(draft.isFeatured ? { tags: draft.tags, isPremium: true } : {}),
         activeChat: draft.activeChat,
         showMobile: draft.showMobile,
       };
@@ -269,7 +276,7 @@ export default function AdStageThreeScreen() {
           accessibilityRole="button"
           onPress={() => {
             setErrorMessage('');
-            void hydrate(shortLink).catch((error: unknown) =>
+            void hydrate(shortLink, undefined, requestedFeatured).catch((error: unknown) =>
               setErrorMessage(getAuthErrorMessage(error, strings.tabs.draftRestoreError)),
             );
           }}
@@ -303,6 +310,64 @@ export default function AdStageThreeScreen() {
           </Text>
         ) : null}
 
+        <Pressable
+          accessibilityLabel={strings.tabs.activeChatLabel}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: activeChat, disabled: isPublishing }}
+          disabled={isPublishing}
+          onPress={() => updateContactOptions({ activeChat: !activeChat })}
+          style={({ pressed }) => [
+            styles.optionRow,
+            { backgroundColor: colors.backgroundElement },
+            pressed && !isPublishing ? styles.pressed : null,
+            isPublishing ? styles.disabled : null,
+          ]}>
+          <Text style={[styles.optionLabel, { color: colors.text }]}>
+            {strings.tabs.activeChatLabel}
+          </Text>
+          <View
+            style={[
+              styles.optionCheckbox,
+              {
+                borderColor: activeChat ? colors.primary : colors.textSecondary,
+                backgroundColor: activeChat ? colors.primary : 'transparent',
+              },
+            ]}>
+            {activeChat ? <Text style={{ color: colors.onPrimary }}>✓</Text> : null}
+          </View>
+        </Pressable>
+
+        <Pressable
+          accessibilityLabel={strings.tabs.showMobileLabel}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: showMobile, disabled: isPublishing }}
+          disabled={isPublishing}
+          onPress={() => updateContactOptions({ showMobile: !showMobile })}
+          style={({ pressed }) => [
+            styles.optionRow,
+            { backgroundColor: colors.backgroundElement },
+            pressed && !isPublishing ? styles.pressed : null,
+            isPublishing ? styles.disabled : null,
+          ]}>
+          <Text style={[styles.optionLabel, { color: colors.text }]}>
+            {strings.tabs.showMobileLabel}
+          </Text>
+          <View
+            style={[
+              styles.optionCheckbox,
+              {
+                borderColor: showMobile ? colors.primary : colors.textSecondary,
+                backgroundColor: showMobile ? colors.primary : 'transparent',
+              },
+            ]}>
+            {showMobile ? <Text style={{ color: colors.onPrimary }}>✓</Text> : null}
+          </View>
+        </Pressable>
+
+        {didAttemptPublish && !hasContactOption ? (
+          <Text style={[styles.error, { color: colors.error }]}>{strings.tabs.contactOptionRequired}</Text>
+        ) : null}
+
         <Text style={[styles.sectionLabel, { color: colors.text }]}>
           {strings.tabs.adCoordinateLabel}
         </Text>
@@ -316,6 +381,7 @@ export default function AdStageThreeScreen() {
           coordinate={hasCoordinates(details) ? details : null}
           editable
           errorColor={colors.error}
+          height={380}
           initialCenter={initialMapCenter}
           onError={() => setErrorMessage(strings.tabs.neshanMapLoadError)}
           onCoordinateSelect={(coordinate: MapCoordinates) => {
@@ -332,37 +398,6 @@ export default function AdStageThreeScreen() {
           </Text>
         ) : null}
 
-        <View style={[styles.optionRow, { backgroundColor: colors.backgroundElement }]}>
-          <Text style={[styles.optionLabel, { color: colors.text }]}>
-            {strings.tabs.activeChatLabel}
-          </Text>
-          <Switch
-            accessibilityLabel={strings.tabs.activeChatLabel}
-            accessibilityRole="switch"
-            disabled={isPublishing}
-            onValueChange={(value) => updateContactOptions({ activeChat: value })}
-            trackColor={{ false: colors.backgroundSelected, true: colors.primary }}
-            value={activeChat}
-          />
-        </View>
-
-        <View style={[styles.optionRow, { backgroundColor: colors.backgroundElement }]}>
-          <Text style={[styles.optionLabel, { color: colors.text }]}>
-            {strings.tabs.showMobileLabel}
-          </Text>
-          <Switch
-            accessibilityLabel={strings.tabs.showMobileLabel}
-            accessibilityRole="switch"
-            disabled={isPublishing}
-            onValueChange={(value) => updateContactOptions({ showMobile: value })}
-            trackColor={{ false: colors.backgroundSelected, true: colors.primary }}
-            value={showMobile}
-          />
-        </View>
-
-        {didAttemptPublish && !hasContactOption ? (
-          <Text style={[styles.error, { color: colors.error }]}>{strings.tabs.contactOptionRequired}</Text>
-        ) : null}
         {!isMediaReady ? (
           <Text style={[styles.error, { color: colors.textSecondary }]}>
             {strings.tabs.adMediaNotReady}
@@ -382,8 +417,14 @@ export default function AdStageThreeScreen() {
           onPress={() =>
             router.replace(
               shortLink
-                ? { pathname: '/ad-stage-two', params: { shortLink } }
-                : { pathname: '/ad-stage-two', params: { shortLink: '' } },
+                ? {
+                    pathname: '/ad-stage-two',
+                    params: { shortLink, featured: isFeatured ? 'true' : 'false' },
+                  }
+                : {
+                    pathname: '/ad-stage-two',
+                    params: { shortLink: '', featured: isFeatured ? 'true' : 'false' },
+                  },
             )
           }
           style={({ pressed }) => [
@@ -442,6 +483,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
   },
   optionLabel: { flex: 1, fontSize: 14, textAlign: 'right' },
+  optionCheckbox: {
+    alignItems: 'center',
+    borderRadius: 5,
+    borderWidth: 1,
+    height: 22,
+    justifyContent: 'center',
+    width: 22,
+  },
   footer: {
     borderTopColor: Colors.light.border,
     borderTopWidth: StyleSheet.hairlineWidth,

@@ -38,11 +38,11 @@ export async function getCurrentUser(): Promise<UserProfile> {
 export async function updateCurrentUser(profile: UpdateUserProfile): Promise<UserProfile> {
   const input = updateProfileSchema.parse(profile);
   const response = await http.request('/users/me', {
-    method: 'PATCH',
+    method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   });
-  const parsed = userProfileSchema.safeParse(response);
+  const parsed = profileResponseSchema.safeParse(response);
   if (!parsed.success) throw new Error(strings.auth.invalidResponse);
-  return parsed.data;
+  return parsed.data.data;
 }
