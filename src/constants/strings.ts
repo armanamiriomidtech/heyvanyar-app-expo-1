@@ -161,6 +161,7 @@ export const strings = {
     createAdMenu: 'ثبت آگهی جدید',
     featuredAdMenu: 'آگهی ویژه',
     featuredAdStepBadge: 'پله',
+    featuredAdStepPublished: 'پله شده',
     myPaymentsMenu: 'پرداخت‌های من',
     chatMenu: 'گفتگوها',
     myAdsEmpty: 'هنوز آگهی‌ای ثبت نکرده‌اید.',

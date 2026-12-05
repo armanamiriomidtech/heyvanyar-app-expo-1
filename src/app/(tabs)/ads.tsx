@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Image,
   Modal,
   Platform,
@@ -594,7 +595,13 @@ export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: b
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.keyboardAvoidingView}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        style={styles.scrollView}>
         <View style={styles.titleRow}>
           <Text style={[styles.title, { color: colors.text }]}>
             {shortLink
@@ -1043,12 +1050,15 @@ export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: b
         onSelect={handleSelectCategory}
         visible={isCategoryPickerVisible}
       />
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  keyboardAvoidingView: { flex: 1 },
+  scrollView: { flex: 1 },
   centered: {
     alignItems: 'center',
     flex: 1,

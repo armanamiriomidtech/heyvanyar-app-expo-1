@@ -222,6 +222,8 @@ export default function MyAdPreviewScreen({
     adOwnerId != null &&
     currentUserQuery.data != null &&
     String(adOwnerId) === String(currentUserQuery.data.id);
+  const shouldShowChatAction = ad.activeChat !== false || isAdOwner;
+  const shouldShowCallAction = ad.showMobile !== false;
   const isContactActionsDisabled =
     isAdOwner ||
     (authStatus === 'authenticated' &&
@@ -587,69 +589,73 @@ export default function MyAdPreviewScreen({
           {getAuthErrorMessage(currentUserQuery.error, strings.tabs.profileLoadingError)}
         </Text>
       ) : null}
-      {showDisabledContactActions ? (
+      {showDisabledContactActions && (shouldShowChatAction || shouldShowCallAction) ? (
         <View style={[styles.contactActions, { backgroundColor: colors.background }]}>
           <View style={styles.contactButtonsRow}>
-            <Pressable
-              accessibilityLabel={strings.tabs.chatAction}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: isContactActionsDisabled }}
-              disabled={isContactActionsDisabled}
-              onPress={openChat}
-              style={({ pressed }) => [
-                styles.contactButton,
-                {
-                  backgroundColor: isContactActionsDisabled
-                    ? colors.backgroundElement
-                    : colors.primary,
-                },
-                pressed && !isContactActionsDisabled ? styles.pressed : null,
-              ]}>
-              <SymbolView
-                name={{ ios: 'bubble.left.fill', android: 'chat', web: 'chat' }}
-                size={20}
-                tintColor={isContactActionsDisabled ? colors.textSecondary : colors.onPrimary}
-              />
-              <Text
-                style={[
-                  styles.contactButtonText,
+            {shouldShowChatAction ? (
+              <Pressable
+                accessibilityLabel={strings.tabs.chatAction}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: isContactActionsDisabled }}
+                disabled={isContactActionsDisabled}
+                onPress={openChat}
+                style={({ pressed }) => [
+                  styles.contactButton,
                   {
-                    color: isContactActionsDisabled
-                      ? colors.textSecondary
-                      : colors.onPrimary,
+                    backgroundColor: isContactActionsDisabled
+                      ? colors.backgroundElement
+                      : colors.primary,
                   },
+                  pressed && !isContactActionsDisabled ? styles.pressed : null,
                 ]}>
-                {strings.tabs.chatAction}
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityLabel={strings.tabs.callAction}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: isCallActionDisabled }}
-              disabled={isCallActionDisabled}
-              onPress={openContactModal}
-              style={({ pressed }) => [
-                styles.contactButton,
-                {
-                  backgroundColor: isCallActionDisabled
-                    ? colors.backgroundElement
-                    : colors.primary,
-                },
-                pressed && !isCallActionDisabled ? styles.pressed : null,
-              ]}>
-              <SymbolView
-                name={{ ios: 'phone.fill', android: 'call', web: 'call' }}
-                size={20}
-                tintColor={isCallActionDisabled ? colors.textSecondary : colors.onPrimary}
-              />
-              <Text
-                style={[
-                  styles.contactButtonText,
-                  { color: isCallActionDisabled ? colors.textSecondary : colors.onPrimary },
+                <SymbolView
+                  name={{ ios: 'bubble.left.fill', android: 'chat', web: 'chat' }}
+                  size={20}
+                  tintColor={isContactActionsDisabled ? colors.textSecondary : colors.onPrimary}
+                />
+                <Text
+                  style={[
+                    styles.contactButtonText,
+                    {
+                      color: isContactActionsDisabled
+                        ? colors.textSecondary
+                        : colors.onPrimary,
+                    },
+                  ]}>
+                  {strings.tabs.chatAction}
+                </Text>
+              </Pressable>
+            ) : null}
+            {shouldShowCallAction ? (
+              <Pressable
+                accessibilityLabel={strings.tabs.callAction}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: isCallActionDisabled }}
+                disabled={isCallActionDisabled}
+                onPress={openContactModal}
+                style={({ pressed }) => [
+                  styles.contactButton,
+                  {
+                    backgroundColor: isCallActionDisabled
+                      ? colors.backgroundElement
+                      : colors.primary,
+                  },
+                  pressed && !isCallActionDisabled ? styles.pressed : null,
                 ]}>
-                {strings.tabs.callAction}
-              </Text>
-            </Pressable>
+                <SymbolView
+                  name={{ ios: 'phone.fill', android: 'call', web: 'call' }}
+                  size={20}
+                  tintColor={isCallActionDisabled ? colors.textSecondary : colors.onPrimary}
+                />
+                <Text
+                  style={[
+                    styles.contactButtonText,
+                    { color: isCallActionDisabled ? colors.textSecondary : colors.onPrimary },
+                  ]}>
+                  {strings.tabs.callAction}
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
         </View>
       ) : null}
@@ -1394,7 +1400,6 @@ const styles = StyleSheet.create({
   galleryPhotoCount: {
     alignItems: 'center',
     alignSelf: 'flex-start',
-    direction: 'ltr',
     flexDirection: 'row',
     gap: Spacing.one,
     marginTop: Spacing.one,

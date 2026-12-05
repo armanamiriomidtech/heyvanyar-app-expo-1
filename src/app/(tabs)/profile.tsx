@@ -185,7 +185,7 @@ export default function ProfileScreen() {
         </Pressable>
       </ScrollView>
       <Modal
-        animationType="slide"
+        animationType="fade"
         onRequestClose={() => setShowAccountMenu(false)}
         transparent
         visible={showAccountMenu}>

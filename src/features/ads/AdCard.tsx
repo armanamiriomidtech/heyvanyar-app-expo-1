@@ -8,6 +8,7 @@ import { strings } from '@/constants/strings';
 import { Colors, FontFamilies, Spacing } from '@/constants/theme';
 import { adTagLabels } from '@/features/ads/adTagLabels';
 import { getAdPriceLabel } from '@/features/ads/priceLabel';
+import { formatPersianRelativeTime } from '@/features/ads/relativeTime';
 import type { Ad } from '@/features/ads/api';
 
 export function AdCard({
@@ -26,6 +27,12 @@ export function AdCard({
   const priceLabel = getAdPriceLabel(ad.price, ad.priceType);
   const localizedTags = showTags ? ad.tags?.map((tag) => adTagLabels[tag]) ?? [] : [];
   const isFeatured = ad.isPremium === true || ad.isPremiumRequested === true;
+  const relativeTime = ad.publishAt
+    ? formatPersianRelativeTime(ad.publishAt).replace(/ قبل$/, ' پیش')
+    : '';
+  const locationLabel = ad.location
+    ? [ad.location.parentLocation?.title, ad.location.title].filter(Boolean).join(' / ')
+    : '';
 
   return (
     <Pressable
@@ -100,6 +107,23 @@ export function AdCard({
           </Text>
         ) : null}
         <Text style={[styles.price, { color: colors.textSecondary }]}>{priceLabel}</Text>
+        {isFeatured || relativeTime || locationLabel ? (
+          <Text numberOfLines={1} style={[styles.publishDetails, { color: colors.textSecondary }]}>
+            {isFeatured ? (
+              <>
+                <Text style={{ color: colors.primary }}>
+                  {strings.tabs.featuredAdStepPublished}
+                </Text>
+                {locationLabel ? ` در ${locationLabel}` : ''}
+              </>
+            ) : (
+              <>
+                {relativeTime}
+                {locationLabel ? `${relativeTime ? ' در ' : 'در '}${locationLabel}` : ''}
+              </>
+            )}
+          </Text>
+        ) : null}
         {localizedTags.length > 0 ? (
           <View style={styles.adTags}>
             {localizedTags.map((tag, index) => (
@@ -142,7 +166,6 @@ const styles = StyleSheet.create({
   },
   mediaWithActions: {
     alignItems: 'flex-end',
-    direction: 'ltr',
     flexDirection: 'row',
     gap: Spacing.one,
   },
@@ -152,7 +175,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: 'rgba(0, 0, 0, 0.7)',
     borderRadius: 4,
-    direction: 'ltr',
     flexDirection: 'row',
     gap: 2,
     height: 20,
@@ -178,12 +200,23 @@ const styles = StyleSheet.create({
   imagePlaceholder: { alignItems: 'center', justifyContent: 'center', padding: Spacing.two },
   imagePlaceholderText: { fontSize: 12, textAlign: 'center' },
   adDetails: { alignItems: 'flex-end', flex: 1, gap: Spacing.two },
-  category: { fontSize: 10, textAlign: 'right' },
+  category: { fontFamily: FontFamilies.light, fontSize: 10, textAlign: 'right' },
   adTitle: { fontSize: 14, fontWeight: '500', textAlign: 'right' },
-  price: { fontSize: 10, fontWeight: '100', textAlign: 'right' },
+  price: {
+    fontFamily: FontFamilies.light,
+    fontSize: 10,
+    fontWeight: '100',
+    textAlign: 'right',
+  },
+  publishDetails: {
+    fontFamily: FontFamilies.light,
+    fontSize: 12,
+    textAlign: 'right',
+  },
   adTags: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 2 },
   adTag: {
     borderRadius: 4,
+    fontFamily: FontFamilies.light,
     fontSize: 11,
     overflow: 'hidden',
     paddingHorizontal: 6,

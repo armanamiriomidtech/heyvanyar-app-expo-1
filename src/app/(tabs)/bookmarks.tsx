@@ -8,7 +8,7 @@ import { AppText as Text } from '@/components/app-text';
 import { strings } from '@/constants/strings';
 import { Colors, Spacing } from '@/constants/theme';
 import { AdCard } from '@/features/ads/AdCard';
-import { getBookmarkedAds, type Ad } from '@/features/ads/api';
+import { getAdDetails, getBookmarkedAds, type Ad } from '@/features/ads/api';
 import { getAuthErrorMessage } from '@/features/auth/api';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useAuthStore } from '@/store/authStore';
@@ -28,7 +28,7 @@ export default function BookmarksScreen() {
   });
 
   const renderAd = ({ item }: { item: Ad }) => (
-    <AdCard
+    <BookmarkedAdCard
       ad={item}
       colors={colors}
       onPress={() =>
@@ -130,6 +130,37 @@ export default function BookmarksScreen() {
       />
     </SafeAreaView>
   );
+}
+
+function BookmarkedAdCard({
+  ad,
+  colors,
+  onPress,
+}: {
+  ad: Ad;
+  colors: (typeof Colors)[keyof typeof Colors];
+  onPress: () => void;
+}) {
+  const imageQuery = useQuery({
+    queryKey: ['ad-bookmark-image', ad.shortLink],
+    queryFn: () => getAdDetails(ad.shortLink, false),
+    enabled: Boolean(ad.mainImage?.id && !ad.mainImage.url),
+    retry: false,
+    staleTime: 60_000,
+  });
+  const mainImageId = ad.mainImage?.id;
+  const imageUrl =
+    mainImageId == null
+      ? undefined
+      : imageQuery.data?.mainImage?.id === mainImageId
+        ? imageQuery.data.mainImage.url
+        : imageQuery.data?.files?.find((file) => file.id === mainImageId)?.url;
+  const adWithImage =
+    ad.mainImage && imageUrl
+      ? { ...ad, mainImage: { ...ad.mainImage, url: imageUrl } }
+      : ad;
+
+  return <AdCard ad={adWithImage} colors={colors} onPress={onPress} />;
 }
 
 const styles = StyleSheet.create({

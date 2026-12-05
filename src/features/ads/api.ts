@@ -33,6 +33,19 @@ const adSchema = z
     priceType: z.enum(['free', 'contract', '']).nullable().optional(),
     isPremium: z.boolean().nullable().optional(),
     isPremiumRequested: z.boolean().nullable().optional(),
+    publishAt: z.string().nullable().optional(),
+    location: z
+      .object({
+        title: z.string().optional(),
+        parentLocation: z
+          .object({ title: z.string() })
+          .passthrough()
+          .nullable()
+          .optional(),
+      })
+      .passthrough()
+      .nullable()
+      .optional(),
     tags: z.array(z.enum(adTagValues)).max(2).optional(),
     showMobile: z.boolean().nullable().optional(),
     activeChat: z.boolean().nullable().optional(),
