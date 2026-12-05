@@ -15,6 +15,7 @@ import {
   Pressable,
   StyleSheet,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -223,9 +224,38 @@ export default function ChatConversationScreen({
   const [isDeletePvConfirmationVisible, setIsDeletePvConfirmationVisible] = useState(false);
   const [isDeletingPv, setIsDeletingPv] = useState(false);
   const [pvDeleteError, setPvDeleteError] = useState('');
+  const [fullScreenImageUri, setFullScreenImageUri] = useState<string | null>(null);
+  const [fullScreenImageSourceSize, setFullScreenImageSourceSize] = useState<{
+    width: number;
+    height: number;
+  } | null>(null);
   const [isUploadingMedia, setIsUploadingMedia] = useState(false);
   const [isEditingSelectedImage, setIsEditingSelectedImage] = useState(false);
   const [mediaPreviewError, setMediaPreviewError] = useState('');
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const maxImageWidth = Math.max(1, windowWidth - Spacing.four * 2);
+  const maxImageHeight = Math.max(1, windowHeight - Spacing.four * 5);
+  const imageScale = fullScreenImageSourceSize
+    ? Math.min(
+        maxImageWidth / fullScreenImageSourceSize.width,
+        maxImageHeight / fullScreenImageSourceSize.height,
+      )
+    : null;
+  const fullScreenImageSize =
+    fullScreenImageSourceSize && imageScale != null && Number.isFinite(imageScale) && imageScale > 0
+      ? {
+          width: fullScreenImageSourceSize.width * imageScale,
+          height: fullScreenImageSourceSize.height * imageScale,
+        }
+      : null;
+  const closeFullScreenImage = () => {
+    setFullScreenImageUri(null);
+    setFullScreenImageSourceSize(null);
+  };
+  const openFullScreenImage = (uri: string) => {
+    setFullScreenImageUri(uri);
+    setFullScreenImageSourceSize(null);
+  };
   useFocusEffect(
     useCallback(
       () => () => {
@@ -1165,6 +1195,7 @@ export default function ChatConversationScreen({
                 isMine={String(item.senderId) === String(userId)}
                 colors={colors}
                 onPress={setSelectedMessage}
+                onImagePress={openFullScreenImage}
                 onRepliedToPress={jumpToMessage}
               />
             )}
@@ -1804,6 +1835,58 @@ export default function ChatConversationScreen({
           </View>
         </SafeAreaView>
       </Modal>
+      <Modal
+        animationType="fade"
+        onRequestClose={closeFullScreenImage}
+        statusBarTranslucent
+        transparent
+        visible={fullScreenImageUri !== null}>
+        <SafeAreaView style={styles.chatImageViewer}>
+          <Pressable
+            accessibilityLabel={strings.tabs.adMediaViewerClose}
+            accessibilityRole="button"
+            onPress={closeFullScreenImage}
+            style={StyleSheet.absoluteFill}
+          />
+          {fullScreenImageUri ? (
+            <Pressable
+              accessible={false}
+              onPress={(event) => event.stopPropagation()}
+              style={[
+                styles.chatImageViewerPhoto,
+                fullScreenImageSize ?? {
+                  width: maxImageWidth,
+                  height: maxImageHeight,
+                },
+              ]}>
+              <Image
+                contentFit="contain"
+                onLoad={({ source }) => {
+                  if (source.width > 0 && source.height > 0) {
+                    setFullScreenImageSourceSize({
+                      width: source.width,
+                      height: source.height,
+                    });
+                  }
+                }}
+                source={{ uri: fullScreenImageUri }}
+                style={styles.chatImageViewerImage}
+              />
+            </Pressable>
+          ) : null}
+          <Pressable
+            accessibilityLabel={strings.tabs.adMediaViewerClose}
+            accessibilityRole="button"
+            onPress={closeFullScreenImage}
+            style={styles.chatImageViewerClose}>
+            <SymbolView
+              name={{ ios: 'xmark', android: 'close', web: 'close' }}
+              size={22}
+              tintColor="#FFFFFF"
+            />
+          </Pressable>
+        </SafeAreaView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -1848,15 +1931,18 @@ function MessageBubble({
   isMine,
   colors,
   onPress,
+  onImagePress,
   onRepliedToPress,
 }: {
   message: ChatMessage;
   isMine: boolean;
   colors: (typeof Colors)[keyof typeof Colors];
   onPress: (message: ChatMessage) => void;
+  onImagePress: (uri: string) => void;
   onRepliedToPress: (messageId: string) => void;
 }) {
   const repliedTo = message.repliedTo;
+  const mediaUrl = message.content.media?.url;
 
   if (message.deletedByUserAt) {
     return (
@@ -1954,12 +2040,20 @@ function MessageBubble({
                 {strings.tabs.chatEdited}
               </Text>
             ) : null}
-            {message.content.media ? (
-              <Image
-                contentFit="cover"
-                source={{ uri: message.content.media.url }}
-                style={styles.messageMedia}
-              />
+            {mediaUrl ? (
+              <Pressable
+                accessibilityLabel={strings.tabs.adMediaViewerOpen}
+                accessibilityRole="button"
+                onPress={(event) => {
+                  event.stopPropagation();
+                  onImagePress(mediaUrl);
+                }}>
+                <Image
+                  contentFit="cover"
+                  source={{ uri: mediaUrl }}
+                  style={styles.messageMedia}
+                />
+              </Pressable>
             ) : null}
             <MessageMeta colors={colors} isMine={isMine} message={message} />
           </Pressable>
@@ -1999,7 +2093,7 @@ function MessageMeta({
       {isMine ? (
         <Text
           accessibilityLabel={message.isRead ? 'پیام خوانده شد' : 'پیام خوانده نشد'}
-          style={styles.readStatus}>
+          style={[styles.readStatus, { color: colors.textSubtle }]}>
           {message.isRead ? '✓✓' : '✓'}
         </Text>
       ) : null}
@@ -2130,6 +2224,23 @@ const styles = StyleSheet.create({
   deletionRetentionText: { fontSize: 11, lineHeight: 17, textAlign: 'right' },
   messageContentAction: { alignSelf: 'stretch', gap: Spacing.one },
   messageMedia: { borderRadius: 10, height: 190, width: 240 },
+  chatImageViewer: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.94)',
+    flex: 1,
+    justifyContent: 'center',
+  },
+  chatImageViewerPhoto: { alignItems: 'center', justifyContent: 'center' },
+  chatImageViewerImage: { height: '100%', width: '100%' },
+  chatImageViewerClose: {
+    alignItems: 'center',
+    height: 44,
+    justifyContent: 'center',
+    left: Spacing.two,
+    position: 'absolute',
+    top: Spacing.two,
+    width: 44,
+  },
   messageReplyQuote: { borderRightWidth: 2, paddingEnd: Spacing.two },
   messageAction: { alignItems: 'center', paddingVertical: Spacing.two, width: '100%' },
   conversationMenuAction: {

@@ -436,6 +436,8 @@ export default function AdStageTwoScreen() {
                       pathname: '/(tabs)/ads',
                       params: { shortLink, featured: isFeatured ? 'true' : 'false' },
                     }
+                  : isFeatured
+                    ? '/featured-ad'
                   : {
                       pathname: '/(tabs)/ads',
                       params: { shortLink: '', featured: isFeatured ? 'true' : 'false' },

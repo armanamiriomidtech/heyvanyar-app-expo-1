@@ -9,6 +9,8 @@ import { AppText as Text } from '@/components/app-text';
 import { strings } from '@/constants/strings';
 import { Colors, Spacing } from '@/constants/theme';
 import { getMyAds, type MyAd } from '@/features/ads/api';
+import { adTagLabels } from '@/features/ads/adTagLabels';
+import { getAdPriceLabel } from '@/features/ads/priceLabel';
 import { formatPersianRelativeTime } from '@/features/ads/relativeTime';
 import { getAdStatusDisplay } from '@/features/ads/status';
 import { getAuthErrorMessage } from '@/features/auth/api';
@@ -89,9 +91,9 @@ function MyAdRow({
   ad: MyAd;
   colors: (typeof Colors)[keyof typeof Colors];
 }) {
-  const price = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 2 }).format(
-    Number(ad.price),
-  );
+  const priceLabel = getAdPriceLabel(ad.price, ad.priceType);
+  const isFeatured = ad.isPremium === true || ad.isPremiumRequested === true;
+  const localizedTags = ad.tags?.map((tag) => adTagLabels[tag]) ?? [];
   const status = getAdStatusDisplay(ad.status);
   const relativeTime = ad.publishAt
     ? formatPersianRelativeTime(ad.publishAt).replace(/ قبل$/, ' پیش')
@@ -103,7 +105,7 @@ function MyAdRow({
 
   return (
     <Pressable
-      accessibilityLabel={`${ad.title}, ${price} ${strings.tabs.priceUnit}`}
+      accessibilityLabel={`${ad.title}, ${priceLabel}`}
       accessibilityRole="button"
       onPress={() =>
         router.push({
@@ -112,27 +114,59 @@ function MyAdRow({
         })
       }
       style={({ pressed }) => [styles.adRow, pressed ? styles.pressed : null]}>
-      {ad.mainImage?.url ? (
-        <Image
-          accessibilityLabel={ad.title}
-          contentFit="cover"
-          source={{ uri: ad.mainImage.url }}
-          style={styles.image}
-        />
-      ) : (
-        <View style={[styles.image, styles.imagePlaceholder, { backgroundColor: colors.backgroundElement }]}>
-          <Text style={[styles.placeholderText, { color: colors.textSecondary }]}>
-            {strings.tabs.adImageUnavailable}
-          </Text>
-        </View>
-      )}
+      <View style={styles.imageContainer}>
+        {ad.mainImage?.url ? (
+          <Image
+            accessibilityLabel={ad.title}
+            contentFit="cover"
+            source={{ uri: ad.mainImage.url }}
+            style={styles.image}
+          />
+        ) : (
+          <View style={[styles.image, styles.imagePlaceholder, { backgroundColor: colors.backgroundElement }]}>
+            <Text style={[styles.placeholderText, { color: colors.textSecondary }]}>
+              {strings.tabs.adImageUnavailable}
+            </Text>
+          </View>
+        )}
+        {ad.activeChat === true ? (
+          <View
+            style={[
+              styles.contactIcon,
+              ad.showMobile === true ? styles.chatBesidePhone : styles.phoneIcon,
+            ]}>
+            <SymbolView
+              name={{ ios: 'bubble.left.fill', android: 'chat', web: 'chat' }}
+              size={12}
+              tintColor="#FFFFFF"
+            />
+          </View>
+        ) : null}
+        {ad.showMobile === true ? (
+          <View style={[styles.contactIcon, styles.phoneIcon]}>
+            <SymbolView
+              name={{ ios: 'phone.fill', android: 'call', web: 'call' }}
+              size={12}
+              tintColor="#FFFFFF"
+            />
+          </View>
+        ) : null}
+      </View>
       <View style={styles.adDetails}>
-        <Text numberOfLines={2} style={[styles.adTitle, { color: colors.text }]}>
+        <Text
+          accessibilityLabel={
+            isFeatured ? `${ad.title} (${strings.tabs.featuredAdMenu})` : ad.title
+          }
+          numberOfLines={2}
+          style={[styles.adTitle, { color: colors.text }]}>
           {ad.title}
+          {isFeatured ? (
+            <Text style={[styles.featuredLabel, { color: colors.primary }]}>
+              {' '}({strings.tabs.featuredAdMenu})
+            </Text>
+          ) : null}
         </Text>
-        <Text style={[styles.price, { color: colors.textSecondary }]}>
-          {price} {strings.tabs.priceUnit}
-        </Text>
+        <Text style={[styles.price, { color: colors.textSecondary }]}>{priceLabel}</Text>
         {status ? (
           <Text style={[styles.adStatus, { color: status.color, fontWeight: '500' }]}>
             {status.label}
@@ -142,6 +176,20 @@ function MyAdRow({
           <Text numberOfLines={1} style={[styles.publishDetails, { color: colors.textSecondary }]}>
             {publishDetails}
           </Text>
+        ) : null}
+        {localizedTags.length > 0 ? (
+          <View style={styles.adTags}>
+            {localizedTags.map((tag, index) => (
+              <Text
+                key={`${tag}-${index}`}
+                style={[
+                  styles.adTag,
+                  { backgroundColor: colors.backgroundElement, color: colors.textSecondary },
+                ]}>
+                {tag}
+              </Text>
+            ))}
+          </View>
         ) : null}
       </View>
       <SymbolView
@@ -177,13 +225,29 @@ const styles = StyleSheet.create({
     minHeight: 120,
     paddingVertical: Spacing.two,
   },
+  imageContainer: { height: 96, position: 'relative', width: 96 },
   image: { borderRadius: 10, height: 96, width: 96 },
+  contactIcon: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    borderRadius: 5,
+    bottom: 4,
+    position: 'absolute',
+    height: 18,
+    justifyContent: 'center',
+    width: 18,
+  },
+  chatBesidePhone: { right: 26 },
+  phoneIcon: { right: 4 },
   imagePlaceholder: { alignItems: 'center', justifyContent: 'center', padding: Spacing.two },
   placeholderText: { fontSize: 12, textAlign: 'center' },
   adDetails: { alignItems: 'flex-end', flex: 1, gap: Spacing.one },
   adTitle: { fontSize: 14, fontWeight: '600', textAlign: 'right' },
+  featuredLabel: { fontSize: 10, fontWeight: '400' },
   price: { fontSize: 12, fontWeight: '500', textAlign: 'right' },
   adStatus: { fontSize: 12, fontWeight: '500', textAlign: 'right' },
+  adTags: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 2, marginTop: 6 },
+  adTag: { borderRadius: 4, fontSize: 11, overflow: 'hidden', paddingHorizontal: 6, paddingVertical: 2 },
   publishDetails: { fontSize: 11, textAlign: 'right' },
   separator: { backgroundColor: Colors.light.border, height: StyleSheet.hairlineWidth },
   pressed: { opacity: 0.7 },

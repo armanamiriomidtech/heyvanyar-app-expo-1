@@ -284,7 +284,7 @@ function mapEditMedia(ad: AdDetails) {
     details: {
       title: ad.title,
       price: String(Number(ad.price)),
-      priceType: ad.priceType ?? null,
+      priceType: ad.priceType || null,
       description: ad.description,
       ...mapAdLocation(ad),
     },

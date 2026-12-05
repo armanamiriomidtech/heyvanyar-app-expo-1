@@ -23,6 +23,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppText as Text } from '@/components/app-text';
 import { strings } from '@/constants/strings';
 import { Colors, Spacing } from '@/constants/theme';
+import { adTagLabels } from '@/features/ads/adTagLabels';
+import { getAdPriceLabel } from '@/features/ads/priceLabel';
 import {
   getAdBookmarkStatus,
   getAdDetails,
@@ -228,9 +230,9 @@ export default function MyAdPreviewScreen({
   const isCallActionDisabled = isContactActionsDisabled || contactPhone == null;
   const listAd = mediaQuery.data?.find((item) => item.shortLink === shortLink);
   const slides = getMediaSlides(ad, listAd);
-  const price = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 2 }).format(
-    Number(ad.price),
-  );
+  const imageCount = slides.filter((slide) => slide.type === 'image').length;
+  const priceLabel = getAdPriceLabel(ad.price, ad.priceType);
+  const localizedTags = ad.tags?.map((tag) => adTagLabels[tag]) ?? [];
   const relativeTime = formatPersianRelativeTime(ad.publishAt);
   const locationLabel = ad.location
     ? [ad.location.parentLocation?.title, ad.location.title].filter(Boolean).join('/')
@@ -434,6 +436,19 @@ export default function MyAdPreviewScreen({
           )}
         </View>
 
+        {imageCount > 0 ? (
+          <View style={styles.galleryPhotoCount}>
+            <SymbolView
+              name={{ ios: 'photo', android: 'image', web: 'image' }}
+              size={12}
+              tintColor={colors.textSecondary}
+            />
+            <Text style={[styles.galleryPhotoCountText, { color: colors.textSecondary }]}>
+              {new Intl.NumberFormat('fa-IR').format(imageCount)}
+            </Text>
+          </View>
+        ) : null}
+
         <View style={styles.details}>
           <Text style={[styles.title, { color: colors.text }]}>{ad.title}</Text>
           {relativeTime ? (
@@ -474,7 +489,7 @@ export default function MyAdPreviewScreen({
               colors={colors}
               divider
               label={strings.tabs.adPriceDisplayLabel}
-              value={`${price} ${strings.tabs.priceUnit}`}
+              value={priceLabel}
             />
             {ad.category?.parent?.title ? (
               <AdDetailRow
@@ -492,6 +507,20 @@ export default function MyAdPreviewScreen({
               />
             ) : null}
           </View>
+          {localizedTags.length > 0 ? (
+            <View style={styles.adTags}>
+              {localizedTags.map((tag, index) => (
+                <Text
+                  key={`${tag}-${index}`}
+                  style={[
+                    styles.adTag,
+                    { backgroundColor: colors.backgroundElement, color: colors.textSecondary },
+                  ]}>
+                  {tag}
+                </Text>
+              ))}
+            </View>
+          ) : null}
           <Text style={[styles.descriptionTitle, { color: colors.text }]}>{strings.tabs.adReportDescriptionLabel}</Text>
           <Text style={[styles.description, { color: colors.text }]}>{ad.description}</Text>
           <View style={styles.mapSection}>
@@ -1362,6 +1391,16 @@ const styles = StyleSheet.create({
   },
   bookmarkError: { fontSize: 12, paddingHorizontal: Spacing.three, textAlign: 'right' },
   gallery: { backgroundColor: Colors.light.surfaceMuted, width: '100%' },
+  galleryPhotoCount: {
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    direction: 'ltr',
+    flexDirection: 'row',
+    gap: Spacing.one,
+    marginTop: Spacing.one,
+    paddingHorizontal: Spacing.three,
+  },
+  galleryPhotoCountText: { fontSize: 12 },
   slide: {
     alignItems: 'center',
     backgroundColor: Colors.light.surfaceMuted,
@@ -1451,6 +1490,8 @@ const styles = StyleSheet.create({
   mediaPlaceholder: { alignItems: 'center', justifyContent: 'center' },
   placeholderText: { fontSize: 14, textAlign: 'center' },
   details: { gap: Spacing.two, padding: Spacing.three },
+  adTags: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 2, marginTop: 8 },
+  adTag: { borderRadius: 4, fontSize: 11, overflow: 'hidden', paddingHorizontal: 6, paddingVertical: 2 },
   mapSection: { gap: Spacing.two, marginTop: Spacing.two },
   mapPreviewTouchable: { borderRadius: 12, overflow: 'hidden' },
   mapCoordinates: { fontSize: 12, textAlign: 'right' },

@@ -138,7 +138,8 @@ function AuthNavigation() {
       rootSegment !== '(auth)' &&
       rootSegment !== '(tabs)' &&
       rootSegment !== 'ad' &&
-      rootSegment !== 'chat'
+      rootSegment !== 'chat' &&
+      rootSegment !== 'featured-ad'
     ) {
       return <Redirect href="/(tabs)" />;
     }
@@ -158,7 +159,8 @@ function AuthNavigation() {
       rootSegment !== 'payments' &&
       rootSegment !== 'payment' &&
       rootSegment !== 'ad' &&
-      rootSegment !== 'chat'
+      rootSegment !== 'chat' &&
+      rootSegment !== 'featured-ad'
     ) {
       return <Redirect href="/(tabs)/profile" />;
     }
@@ -168,6 +170,7 @@ function AuthNavigation() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(auth)" />
       <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="featured-ad" />
       <Stack.Screen name="ad-stage-two" />
       <Stack.Screen name="ad-stage-three" />
       <Stack.Screen name="my-ads" />

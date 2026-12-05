@@ -140,13 +140,9 @@ export default function ProfileScreen() {
           <ProfileMenuItem
             colors={colors}
             icon={{ ios: 'sparkles', android: 'stars', web: 'stars' }}
+            iconColor={colors.primary}
             label={strings.tabs.featuredCreateAdTitle}
-            onPress={() =>
-              router.push({
-                pathname: '/(tabs)/ads',
-                params: { shortLink: '', featured: 'true' },
-              })
-            }
+            onPress={() => router.push('/featured-ad')}
           />
         </View>
 
@@ -289,11 +285,13 @@ type MenuIcon = ComponentProps<typeof SymbolView>['name'];
 function ProfileMenuItem({
   colors,
   icon,
+  iconColor,
   label,
   onPress,
 }: {
   colors: (typeof Colors)[keyof typeof Colors];
   icon: MenuIcon;
+  iconColor?: string;
   label: string;
   onPress: () => void;
 }) {
@@ -307,7 +305,7 @@ function ProfileMenuItem({
         pressed ? styles.pressed : null,
       ]}>
       <View style={styles.menuLabel}>
-        <SymbolView name={icon} size={22} tintColor={colors.secondary} />
+        <SymbolView name={icon} size={22} tintColor={iconColor ?? colors.secondary} />
         <Text style={[styles.menuText, { color: colors.text }]}>{label}</Text>
       </View>
       <SymbolView

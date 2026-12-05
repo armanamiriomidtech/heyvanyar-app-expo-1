@@ -130,7 +130,14 @@ export default function MyAdManagementScreen() {
       </View>
       <ScrollView contentContainerStyle={styles.content}>
         <View style={[styles.adHeading, { backgroundColor: colors.backgroundElement }]}>
-          <Text style={[styles.adTitle, { color: colors.text }]}>{adQuery.data.title}</Text>
+          <Text style={[styles.adTitle, { color: colors.text }]}>
+            {adQuery.data.title}
+            {adQuery.data.isPremium === true || adQuery.data.isPremiumRequested === true ? (
+              <Text style={{ color: colors.primary, fontSize: 12 }}>
+                {' '}({strings.tabs.featuredAdMenu})
+              </Text>
+            ) : null}
+          </Text>
           {adStatus ? (
             <Text style={[styles.adStatus, { color: adStatus.color }]}>{adStatus.label}</Text>
           ) : null}

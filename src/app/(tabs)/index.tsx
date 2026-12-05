@@ -125,6 +125,8 @@ export default function HomeScreen() {
       <AdCard
         ad={item}
         colors={colors}
+        showContactOptions
+        showTags
         onPress={() =>
           router.push({ pathname: '/ad/[shortLink]', params: { shortLink: item.shortLink } })
         }

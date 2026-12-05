@@ -33,14 +33,12 @@ import { getAuthErrorMessage } from '@/features/auth/api';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useAuthStore } from '@/store/authStore';
 
-export default function AdsScreen() {
-  const {
-    shortLink: rawShortLink,
-    featured: rawFeatured,
-  } = useLocalSearchParams<{ shortLink?: string | string[]; featured?: string | string[] }>();
+export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: boolean }) {
+  const { shortLink: rawShortLink } = useLocalSearchParams<{
+    shortLink?: string | string[];
+  }>();
   const shortLink = Array.isArray(rawShortLink) ? rawShortLink[0] : rawShortLink;
-  const featuredParam = Array.isArray(rawFeatured) ? rawFeatured[0] : rawFeatured;
-  const requestedFeatured = !shortLink && featuredParam === 'true';
+  const requestedFeatured = !shortLink && forceFeatured;
   const authStatus = useAuthStore((state) => state.status);
   const draftStatus = useAdDraftStore((state) => state.status);
   const photos = useAdDraftStore((state) => state.photos);
@@ -284,24 +282,33 @@ export default function AdsScreen() {
     setIsPicking(true);
     setPhotoPreviewError('');
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: true,
-        allowsMultipleSelection: false,
-        quality: 1,
+      const { default: ExpoImageCropTool } = await import('@bsky.app/expo-image-crop-tool');
+      const result = await ExpoImageCropTool.openCropperAsync({
+        imageUri: selectedPhoto.uri,
+        format: 'jpeg',
+        compressImageQuality: 0.9,
+        cancelButtonText: strings.tabs.cropCancel,
+        doneButtonText: strings.tabs.cropDone,
       });
-      if (result.canceled) return;
-
-      const asset = result.assets[0];
-      if (!asset) throw new Error(strings.auth.invalidResponse);
-      const editedPhoto = await savePickedMedia(asset, createMediaKey());
+      const editedPhoto = await savePickedMedia(
+        {
+          uri: result.path,
+          width: result.width,
+          height: result.height,
+          fileName: `${selectedPhoto.key}.jpg`,
+          mimeType: result.mimeType,
+        },
+        createMediaKey(),
+      );
       const previousPhoto = selectedPhoto;
       setSelectedPhoto({ ...editedPhoto, status: 'pending' });
       if (!useAdDraftStore.getState().photos.some((photo) => photo.key === previousPhoto.key)) {
         await deleteStoredMedia(previousPhoto.key, previousPhoto.uri);
       }
     } catch (error) {
-      setPhotoPreviewError(getAuthErrorMessage(error, strings.tabs.mediaUploadFailed));
+      if (!(error instanceof Error && error.message === 'Crop cancelled')) {
+        setPhotoPreviewError(getAuthErrorMessage(error, strings.tabs.mediaUploadFailed));
+      }
     } finally {
       pickerLock.current = false;
       setIsPicking(false);
@@ -395,28 +402,30 @@ export default function AdsScreen() {
     if (!selectedVideo || isSendingSelectedVideo || isPicking) return;
     setIsSendingSelectedVideo(true);
     setVideoPreviewError('');
+    const videoToUpload = selectedVideo;
     const previousVideo = useAdDraftStore.getState().video;
     try {
-      if (previousVideo?.key !== selectedVideo.key) {
+      if (previousVideo?.key !== videoToUpload.key) {
         if (previousVideo) uploadControllers.current.get(previousVideo.key)?.abort();
       }
-      await setVideo({ ...selectedVideo, status: 'uploading' });
-      const didUpload = await startVideoUpload({
-        ...selectedVideo,
+      await setVideo({ ...videoToUpload, status: 'uploading' });
+      setSelectedVideo(null);
+      setVideoPreviewError('');
+      void startVideoUpload({
+        ...videoToUpload,
         status: 'uploading',
-      });
-      const currentVideo = useAdDraftStore.getState().video;
-      if (
-        didUpload ||
-        (currentVideo?.key === selectedVideo.key && currentVideo.status === 'uploaded')
-      ) {
-        setSelectedVideo(null);
-        if (previousVideo && !previousVideo.remote && previousVideo.key !== selectedVideo.key) {
-          await deleteStoredMedia(previousVideo.key, previousVideo.uri).catch(setUploadError);
-        }
-      } else {
-        setVideoPreviewError(strings.tabs.mediaUploadFailed);
-      }
+      })
+        .then(async (didUpload) => {
+          if (
+            didUpload &&
+            previousVideo &&
+            !previousVideo.remote &&
+            previousVideo.key !== videoToUpload.key
+          ) {
+            await deleteStoredMedia(previousVideo.key, previousVideo.uri).catch(setUploadError);
+          }
+        })
+        .catch(setUploadError);
     } catch (error) {
       setVideoPreviewError(getAuthErrorMessage(error, strings.tabs.mediaUploadFailed));
     } finally {
@@ -870,14 +879,20 @@ export default function AdsScreen() {
         <SafeAreaView style={[styles.photoPreviewModal, { backgroundColor: colors.background }]}>
           <View style={styles.photoPreviewHeader}>
             <Text style={[styles.photoPreviewTitle, { color: colors.text }]}>
-              {strings.tabs.photoPreviewTitle}
+              {selectedVideo ? strings.tabs.videoPreviewTitle : strings.tabs.photoPreviewTitle}
             </Text>
             <Pressable
-              accessibilityLabel={strings.tabs.closePhotoPreview}
+              accessibilityLabel={
+                selectedVideo ? strings.tabs.closeVideoPreview : strings.tabs.closePhotoPreview
+              }
               accessibilityRole="button"
               disabled={isSendingSelectedPhoto || isSendingSelectedVideo || isPicking}
               hitSlop={10}
-              onPress={() => void handleClosePhotoPreview()}
+              onPress={() =>
+                selectedPhoto
+                  ? void handleClosePhotoPreview()
+                  : void handleCloseVideoPreview()
+              }
               style={styles.photoPreviewClose}>
               <SymbolView
                 name={{ ios: 'xmark', android: 'close', web: 'close' }}
@@ -1184,15 +1199,16 @@ const styles = StyleSheet.create({
   photoPreviewImage: { flex: 1, width: '100%' },
   videoPreviewFrame: {
     alignItems: 'center',
+    alignSelf: 'center',
     height: 300,
     justifyContent: 'center',
-    marginHorizontal: -(Spacing.four - 4),
     width: '100%',
   },
   photoPreviewError: { lineHeight: 22, paddingVertical: Spacing.two, textAlign: 'right' },
   photoPreviewActions: {
     flexDirection: 'row-reverse',
     gap: Spacing.two,
+    marginTop: 'auto',
     paddingBottom: Spacing.three,
     paddingTop: Spacing.two,
   },
