@@ -1,7 +1,7 @@
+import { formatNumber } from '@/constants/strings';
+
 function toPersianDigits(value: number): string {
-  return String(value).replace(/\d/g, (digit) =>
-    String.fromCharCode(0x06f0 + Number(digit)),
-  );
+  return formatNumber(value);
 }
 
 export function formatPersianRelativeTime(value: string): string {

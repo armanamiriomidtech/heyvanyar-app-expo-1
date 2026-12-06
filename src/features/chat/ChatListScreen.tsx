@@ -16,7 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Socket } from 'socket.io-client';
 
 import { AppText as Text } from '@/components/app-text';
-import { strings } from '@/constants/strings';
+import { formatNumber, strings } from '@/constants/strings';
 import { Colors, Spacing } from '@/constants/theme';
 import { getAuthErrorMessage } from '@/features/auth/api';
 import { formatChatTime } from '@/features/chat/format';
@@ -602,7 +602,7 @@ function ChatRow({
             {(chat.unreadCount ?? 0) > 0 ? (
               <View style={[styles.unreadBadge, { backgroundColor: colors.primary }]}>
                 <Text style={[styles.unreadText, { color: colors.onPrimary }]}>
-                  {chat.unreadCount}
+                  {formatNumber(chat.unreadCount ?? 0)}
                 </Text>
               </View>
             ) : null}
@@ -611,9 +611,17 @@ function ChatRow({
         <Text numberOfLines={1} style={[styles.participant, { color: colors.textSecondary }]}>
           {participantName}
         </Text>
-        <Text numberOfLines={1} style={[styles.lastMessage, { color: colors.textSecondary }]}>
-          {chat.lastMessage?.text ?? strings.tabs.chatNoMessages}
-        </Text>
+        {chat.lastMessage?.type === 'image' && chat.lastMessage.mediaUrl ? (
+          <Image
+            contentFit="cover"
+            source={{ uri: chat.lastMessage.mediaUrl }}
+            style={styles.lastMessageImage}
+          />
+        ) : (
+          <Text numberOfLines={1} style={[styles.lastMessage, { color: colors.textSecondary }]}>
+            {chat.lastMessage?.text ?? strings.tabs.chatNoMessages}
+          </Text>
+        )}
       </View>
     </Pressable>
   );
@@ -680,6 +688,7 @@ const styles = StyleSheet.create({
   unreadText: { fontSize: 10, fontWeight: '700' },
   participant: { fontSize: 12, textAlign: 'right' },
   lastMessage: { fontSize: 13, textAlign: 'right' },
+  lastMessageImage: { alignSelf: 'flex-end', borderRadius: 3, height: 20, width: 20 },
   message: { fontSize: 15, lineHeight: 24, textAlign: 'center' },
   error: { paddingHorizontal: Spacing.three, textAlign: 'right' },
   sheetBackdrop: {

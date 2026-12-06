@@ -5,7 +5,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'reac
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppText as Text } from '@/components/app-text';
-import { strings } from '@/constants/strings';
+import { formatNumber, strings } from '@/constants/strings';
 import { Colors, Spacing } from '@/constants/theme';
 import { getAuthErrorMessage } from '@/features/auth/api';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -85,7 +85,7 @@ export function PaymentDetailsScreen({ paymentId }: { paymentId: number | null }
             ) : null}
             <DetailRow
               label={strings.tabs.paymentIdLabel}
-              value={new Intl.NumberFormat('fa-IR').format(paymentQuery.data.id)}
+              value={formatNumber(paymentQuery.data.id)}
               colors={colors}
             />
             <DetailRow

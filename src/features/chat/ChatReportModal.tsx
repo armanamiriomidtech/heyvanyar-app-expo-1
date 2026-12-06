@@ -14,7 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Socket } from 'socket.io-client';
 
 import { AppText as Text } from '@/components/app-text';
-import { strings } from '@/constants/strings';
+import { formatNumber, strings } from '@/constants/strings';
 import { Colors, Spacing } from '@/constants/theme';
 
 const reportReasons = [
@@ -215,7 +215,7 @@ export function ChatReportModal({
                     value={description}
                   />
                   <Text style={[styles.characterCount, { color: colors.textSubtle }]}>
-                    {`${description.length.toLocaleString('fa-IR')} / ۲۰۰۰`}
+                    {`${formatNumber(description.length)} / ${formatNumber(2000)}`}
                   </Text>
                 </>
               )}

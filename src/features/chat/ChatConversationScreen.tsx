@@ -2029,29 +2029,27 @@ function MessageBubble({
             />
           </View>
         ) : (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={message.content.text ?? strings.tabs.chatReplyingTo}
-            onPress={() => onPress(message)}
-            style={styles.messageContentAction}>
+          <View style={styles.messageContentAction}>
             {message.content.text ? (
-              <Text style={{ color: colors.text, textAlign: 'right' }}>
-                {message.content.text}
-              </Text>
-            ) : null}
-            {message.isEdited && message.content.text ? (
-              <Text style={[styles.editedLabel, { color: colors.textSubtle }]}>
-                {strings.tabs.chatEdited}
-              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={message.content.text}
+                onPress={() => onPress(message)}>
+                <Text style={{ color: colors.text, textAlign: 'right' }}>
+                  {message.content.text}
+                </Text>
+                {message.isEdited ? (
+                  <Text style={[styles.editedLabel, { color: colors.textSubtle }]}>
+                    {strings.tabs.chatEdited}
+                  </Text>
+                ) : null}
+              </Pressable>
             ) : null}
             {mediaUrl ? (
               <Pressable
                 accessibilityLabel={strings.tabs.adMediaViewerOpen}
                 accessibilityRole="button"
-                onPress={(event) => {
-                  event.stopPropagation();
-                  onImagePress(mediaUrl);
-                }}>
+                onPress={() => onImagePress(mediaUrl)}>
                 <Image
                   contentFit="cover"
                   source={{ uri: mediaUrl }}
@@ -2059,8 +2057,13 @@ function MessageBubble({
                 />
               </Pressable>
             ) : null}
-            <MessageMeta colors={colors} isMine={isMine} message={message} />
-          </Pressable>
+            <Pressable
+              accessibilityLabel={strings.tabs.chatMessageActions}
+              accessibilityRole="button"
+              onPress={() => onPress(message)}>
+              <MessageMeta colors={colors} isMine={isMine} message={message} />
+            </Pressable>
+          </View>
         )}
       </View>
     </View>

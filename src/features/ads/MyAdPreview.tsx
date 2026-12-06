@@ -21,7 +21,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppText as Text } from '@/components/app-text';
-import { strings } from '@/constants/strings';
+import { formatNumber, strings } from '@/constants/strings';
 import { Colors, Spacing } from '@/constants/theme';
 import { adTagLabels } from '@/features/ads/adTagLabels';
 import { getAdPriceLabel } from '@/features/ads/priceLabel';
@@ -446,7 +446,7 @@ export default function MyAdPreviewScreen({
               tintColor={colors.textSecondary}
             />
             <Text style={[styles.galleryPhotoCountText, { color: colors.textSecondary }]}>
-              {new Intl.NumberFormat('fa-IR').format(imageCount)}
+              {formatNumber(imageCount)}
             </Text>
           </View>
         ) : null}
@@ -955,7 +955,7 @@ function FullscreenMediaModal({
       <SafeAreaView edges={['top', 'bottom']} style={styles.viewer}>
         <View style={styles.viewerHeader}>
           <Text style={styles.viewerPageCount}>
-            {`${(currentIndex + 1).toLocaleString('fa-IR')} از ${media.length.toLocaleString('fa-IR')}`}
+            {`${formatNumber(currentIndex + 1)} از ${formatNumber(media.length)}`}
           </Text>
           <Pressable
             accessibilityLabel={strings.tabs.adMediaViewerClose}
@@ -1045,8 +1045,8 @@ function FullscreenAdVideo({
 
   const formatTime = (seconds: number) => {
     const wholeSeconds = Math.max(0, Math.floor(seconds));
-    const minutes = Math.floor(wholeSeconds / 60).toLocaleString('fa-IR');
-    const remainingSeconds = (wholeSeconds % 60).toLocaleString('fa-IR', {
+    const minutes = formatNumber(Math.floor(wholeSeconds / 60));
+    const remainingSeconds = formatNumber(wholeSeconds % 60, {
       minimumIntegerDigits: 2,
       useGrouping: false,
     });

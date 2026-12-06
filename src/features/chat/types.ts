@@ -66,6 +66,8 @@ export const chatPvSchema = z
     lastMessage: z
       .object({
         text: z.string().nullable().optional(),
+        type: z.enum(['text', 'image', 'video', 'audio', 'file']).optional(),
+        mediaUrl: z.string().nullable().optional(),
         senderId: userIdSchema.optional(),
         createdAt: z.string().optional(),
         isRead: z.boolean().optional(),

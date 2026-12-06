@@ -18,7 +18,7 @@ import { SymbolView } from 'expo-symbols';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppText as Text } from '@/components/app-text';
-import { strings } from '@/constants/strings';
+import { formatNumber, strings } from '@/constants/strings';
 import { Colors, FontFamilies, Spacing } from '@/constants/theme';
 import { useAdDraftStore, type DraftPhoto, type DraftVideo } from '@/features/ads/draftStore';
 import { AdVideoPreview } from '@/features/ads/AdVideoPreview';
@@ -676,7 +676,7 @@ export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: b
               {strings.tabs.photosTitle}
             </Text>
             <Text style={[styles.counter, { color: colors.textSecondary }]}>
-              {photos.length}/{isFeatured ? 10 : 5}
+              {formatNumber(photos.length)}/{formatNumber(isFeatured ? 10 : 5)}
             </Text>
           </View>
           <Text style={[styles.helper, { color: colors.textSecondary }]}>

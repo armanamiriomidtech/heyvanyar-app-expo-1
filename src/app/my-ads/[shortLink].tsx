@@ -13,7 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppText as Text } from '@/components/app-text';
-import { strings } from '@/constants/strings';
+import { formatNumber, strings } from '@/constants/strings';
 import { Colors, Spacing } from '@/constants/theme';
 import { deleteMyAd, getAdDetails, getAdViewStats } from '@/features/ads/api';
 import { getAdStatusDisplay } from '@/features/ads/status';
@@ -156,7 +156,7 @@ export default function MyAdManagementScreen() {
             ) : (
               <>
                 <Text style={[styles.totalViews, { color: colors.text }]}>
-                  {new Intl.NumberFormat('fa-IR').format(viewStatsQuery.data.total)}
+                  {formatNumber(viewStatsQuery.data.total)}
                 </Text>
                 <Text style={[styles.chartCaption, { color: colors.textSecondary }]}>
                   {viewStatsQuery.data.granularity === 'hour'
@@ -184,7 +184,7 @@ export default function MyAdManagementScreen() {
                       return (
                         <View key={index} style={styles.chartColumn}>
                           <Text style={[styles.chartValue, { color: colors.textSecondary }]}>
-                            {new Intl.NumberFormat('fa-IR').format(item.value)}
+                            {formatNumber(item.value)}
                           </Text>
                           <View style={styles.barTrack}>
                             <View

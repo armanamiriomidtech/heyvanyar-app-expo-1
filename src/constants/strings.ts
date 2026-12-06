@@ -1,5 +1,13 @@
-const toPersianDigits = (value: number) =>
-  String(value).replace(/\d/g, (digit) => String.fromCharCode(0x06f0 + Number(digit)));
+export function formatNumber(
+  value: number,
+  options: Intl.NumberFormatOptions = {},
+): string {
+  return new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 20, ...options })
+    .format(value)
+    .replace(/\u066c/g, ',');
+}
+
+const toPersianDigits = (value: number) => formatNumber(value);
 
 export const strings = {
   appName: 'هی‌ونیار',
@@ -178,7 +186,7 @@ export const strings = {
     adUpgradeMenu: 'پرداخت و ارتقا',
     adUpgradeTitle: 'ارتقای آگهی به آگهی ویژه',
     adUpgradeDescription: 'با آگهی ویژه، امکانات بیشتری برای معرفی آگهی خود داشته باشید.',
-    featuredPrice: '۳۹٬۰۰۰ تومان',
+    featuredPrice: '۳۹,۰۰۰ تومان',
     featuredBenefitPhotos: 'امکان افزودن حداکثر ۱۰ عکس',
     featuredBenefitVideo: 'امکان افزودن یک ویدیو',
     featuredBenefitEdits: 'تا ۵ ویرایش در روز',
@@ -193,7 +201,7 @@ export const strings = {
     paymentStatusPaid: 'پرداخت‌شده',
     paymentStatusFailed: 'ناموفق',
     paymentAmount: (amount: number) =>
-      `${new Intl.NumberFormat('fa-IR').format(amount)} تومان`,
+      `${formatNumber(amount)} تومان`,
     paymentDetailTitle: 'وضعیت پرداخت',
     paymentVerifyDescription: 'وضعیت پرداخت از سرور بررسی می‌شود.',
     paymentVerifyError: 'بررسی وضعیت پرداخت انجام نشد.',
@@ -393,7 +401,7 @@ export const strings = {
     adDetailsRequired: 'اطلاعات الزامی مرحلهٔ قبل را کامل کنید.',
     adDescriptionLabel: 'توضیحات آگهی',
     adDescriptionPlaceholder: 'توضیحات آگهی را وارد کنید',
-    adDescriptionLengthHint: 'توضیحات باید بین ۱۰ تا ۱۰۰۰ نویسه باشد.',
+    adDescriptionLengthHint: 'توضیحات باید بین ۱۰ تا ۱,۰۰۰ نویسه باشد.',
     adDetailsSaveError: 'ذخیرهٔ مشخصات آگهی در پیش‌نویس انجام نشد.',
     selectCategory: 'انتخاب دسته‌بندی',
     categoryRequired: 'یک دسته‌بندی برای آگهی انتخاب کنید.',
