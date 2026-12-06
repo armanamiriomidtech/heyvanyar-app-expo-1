@@ -7,6 +7,7 @@ export interface ChatMediaUpload {
   media: StoredMedia;
   type: 'image' | 'video';
   format: string;
+  hasBeenEdited?: boolean;
   status: 'preview' | 'uploading' | 'failed';
   error?: string;
   replyingTo: ChatMessage | null;

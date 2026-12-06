@@ -59,6 +59,7 @@ export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: b
   const [errorMessage, setErrorMessage] = useState('');
   const [isPicking, setIsPicking] = useState(false);
   const [selectedPhoto, setSelectedPhoto] = useState<DraftPhoto | null>(null);
+  const [selectedPhotoWasEdited, setSelectedPhotoWasEdited] = useState(false);
   const [isSendingSelectedPhoto, setIsSendingSelectedPhoto] = useState(false);
   const [photoPreviewError, setPhotoPreviewError] = useState('');
   const [selectedVideo, setSelectedVideo] = useState<DraftVideo | null>(null);
@@ -244,14 +245,16 @@ export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: b
     );
   };
 
-  const handleAddPhoto = async () => {
+  const handleAddPhoto = async (replaceSelectedPhoto = false) => {
     if (pickerLock.current) return;
+    if (replaceSelectedPhoto && !selectedPhoto) return;
     const photoLimit = useAdDraftStore.getState().isFeatured ? 10 : 5;
     if (useAdDraftStore.getState().photos.length >= photoLimit) {
       setErrorMessage(strings.tabs.photoLimitFor(photoLimit));
       return;
     }
 
+    const previousPhoto = replaceSelectedPhoto ? selectedPhoto : null;
     pickerLock.current = true;
     setIsPicking(true);
     setErrorMessage('');
@@ -269,6 +272,13 @@ export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: b
       const stored = await savePickedMedia(asset, createMediaKey());
       setPhotoPreviewError('');
       setSelectedPhoto({ ...stored, status: 'pending' });
+      setSelectedPhotoWasEdited(false);
+      if (
+        previousPhoto &&
+        !useAdDraftStore.getState().photos.some((photo) => photo.key === previousPhoto.key)
+      ) {
+        await deleteStoredMedia(previousPhoto.key, previousPhoto.uri);
+      }
     } catch (error) {
       setUploadError(error);
     } finally {
@@ -303,6 +313,7 @@ export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: b
       );
       const previousPhoto = selectedPhoto;
       setSelectedPhoto({ ...editedPhoto, status: 'pending' });
+      setSelectedPhotoWasEdited(true);
       if (!useAdDraftStore.getState().photos.some((photo) => photo.key === previousPhoto.key)) {
         await deleteStoredMedia(previousPhoto.key, previousPhoto.uri);
       }
@@ -320,6 +331,7 @@ export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: b
     if (!selectedPhoto || isSendingSelectedPhoto || isPicking) return;
     const photo = selectedPhoto;
     setSelectedPhoto(null);
+    setSelectedPhotoWasEdited(false);
     setPhotoPreviewError('');
     if (!useAdDraftStore.getState().photos.some((item) => item.key === photo.key)) {
       try {
@@ -334,24 +346,22 @@ export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: b
     if (!selectedPhoto || isSendingSelectedPhoto || isPicking) return;
     setIsSendingSelectedPhoto(true);
     setPhotoPreviewError('');
+    const photoToUpload = selectedPhoto;
     try {
       const existingPhoto = useAdDraftStore
         .getState()
-        .photos.find((photo) => photo.key === selectedPhoto.key);
+        .photos.find((photo) => photo.key === photoToUpload.key);
       if (existingPhoto) {
-        await updatePhoto(selectedPhoto.key, { status: 'uploading' });
+        await updatePhoto(photoToUpload.key, { status: 'uploading' });
       } else {
-        await addPhoto({ ...selectedPhoto, status: 'uploading' });
+        await addPhoto({ ...photoToUpload, status: 'uploading' });
       }
-      const didUpload = await startPhotoUpload({
-        ...selectedPhoto,
+      setSelectedPhoto(null);
+      setSelectedPhotoWasEdited(false);
+      void startPhotoUpload({
+        ...photoToUpload,
         status: 'uploading',
-      });
-      const currentPhoto = useAdDraftStore
-        .getState()
-        .photos.find((photo) => photo.key === selectedPhoto.key);
-      if (didUpload || currentPhoto?.status === 'uploaded') setSelectedPhoto(null);
-      else setPhotoPreviewError(strings.tabs.mediaUploadFailed);
+      }).catch(setUploadError);
     } catch (error) {
       setPhotoPreviewError(getAuthErrorMessage(error, strings.tabs.mediaUploadFailed));
     } finally {
@@ -931,7 +941,11 @@ export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: b
               <Pressable
                 accessibilityRole="button"
                 disabled={isPicking || isSendingSelectedPhoto || isSendingSelectedVideo}
-                onPress={() => void handleEditSelectedPhoto()}
+                onPress={() =>
+                  selectedPhotoWasEdited
+                    ? void handleAddPhoto(true)
+                    : void handleEditSelectedPhoto()
+                }
                 style={({ pressed }) => [
                   styles.photoPreviewButton,
                   { backgroundColor: colors.backgroundElement },
@@ -942,7 +956,7 @@ export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: b
                 ]}>
                 {isPicking ? <ActivityIndicator size="small" color={colors.text} /> : null}
                 <Text style={[styles.photoPreviewButtonText, { color: colors.text }]}>
-                  {strings.tabs.editPhoto}
+                  {selectedPhotoWasEdited ? strings.tabs.reselectPhoto : strings.tabs.editPhoto}
                 </Text>
               </Pressable>
             ) : null}

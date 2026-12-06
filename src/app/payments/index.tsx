@@ -1,11 +1,12 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppText as Text } from '@/components/app-text';
 import { strings } from '@/constants/strings';
-import { Colors, Spacing } from '@/constants/theme';
+import { Colors, FontFamilies, Spacing } from '@/constants/theme';
 import type { Payment } from '@/features/payments/api';
 import { getMyPayments } from '@/features/payments/api';
 import { getAuthErrorMessage } from '@/features/auth/api';
@@ -47,7 +48,11 @@ export default function MyPaymentsScreen() {
               accessibilityRole="button"
               onPress={() => router.back()}
               style={({ pressed }) => [styles.backButton, pressed ? styles.pressed : null]}>
-              <Text style={{ color: colors.primary }}>‹</Text>
+              <SymbolView
+                name={{ ios: 'chevron.right', android: 'arrow_forward', web: 'arrow_forward' }}
+                size={22}
+                tintColor={colors.icon}
+              />
             </Pressable>
             <Text style={[styles.title, { color: colors.text }]}>{strings.tabs.paymentsTitle}</Text>
           </View>
@@ -127,10 +132,17 @@ function PaymentRow({
           {strings.tabs.paymentAmount(payment.amountToman)}
         </Text>
         <Text style={[styles.date, { color: colors.textSecondary }]}>
-          {new Date(payment.createdAt).toLocaleDateString('fa-IR')}
+          {new Date(payment.createdAt).toLocaleString('fa-IR')}
         </Text>
       </View>
-      <Text style={[styles.status, { color: statusColor }]}>{status}</Text>
+      <Text
+        style={[
+          styles.status,
+          payment.status === 'paid' || payment.status === 'failed' ? styles.finalStatus : null,
+          { color: statusColor },
+        ]}>
+        {status}
+      </Text>
     </Pressable>
   );
 }
@@ -145,8 +157,8 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     minHeight: 56,
   },
-  backButton: { alignItems: 'center', height: 44, justifyContent: 'center', width: 44 },
-  title: { fontSize: 16, fontWeight: '700', textAlign: 'right' },
+  backButton: { alignItems: 'center', height: 44, justifyContent: 'center', width: 40 },
+  title: { fontSize: 16, fontWeight: '500', textAlign: 'right' },
   row: {
     alignItems: 'center',
     flexDirection: 'row-reverse',
@@ -159,6 +171,7 @@ const styles = StyleSheet.create({
   amount: { fontSize: 13, textAlign: 'right' },
   date: { fontSize: 11, textAlign: 'right' },
   status: { fontSize: 12, fontWeight: '600', marginStart: Spacing.two },
+  finalStatus: { fontFamily: FontFamilies.light, fontSize: 14, fontWeight: '400' },
   separator: { backgroundColor: Colors.light.border, height: StyleSheet.hairlineWidth },
   message: { alignItems: 'center', flex: 1, gap: Spacing.two, justifyContent: 'center', padding: Spacing.four },
   messageText: { fontSize: 14, lineHeight: 24, textAlign: 'center' },

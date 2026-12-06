@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -34,10 +35,23 @@ export function PaymentDetailsScreen({ paymentId }: { paymentId: number | null }
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={[styles.title, { color: colors.text }]}>
+      <View style={[styles.header, { borderBottomColor: colors.border }]}>
+        <Pressable
+          accessibilityLabel={strings.common.back}
+          accessibilityRole="button"
+          onPress={() => router.back()}
+          style={({ pressed }) => [styles.backButton, pressed ? styles.pressed : null]}>
+          <SymbolView
+            name={{ ios: 'chevron.right', android: 'arrow_forward', web: 'arrow_forward' }}
+            size={22}
+            tintColor={colors.icon}
+          />
+        </Pressable>
+        <Text style={[styles.headerTitle, { color: colors.text }]}>
           {strings.tabs.paymentDetailTitle}
         </Text>
+      </View>
+      <ScrollView contentContainerStyle={styles.content}>
         <Text style={[styles.description, { color: colors.textSecondary }]}>
           {strings.tabs.paymentVerifyDescription}
         </Text>
@@ -155,8 +169,17 @@ function ActionButton({
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  header: {
+    alignItems: 'center',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row-reverse',
+    gap: Spacing.two,
+    minHeight: 56,
+    paddingHorizontal: Spacing.four,
+  },
+  backButton: { alignItems: 'center', height: 44, justifyContent: 'center', width: 40 },
+  headerTitle: { fontSize: 16, fontWeight: '500', textAlign: 'right' },
   content: { flexGrow: 1, gap: Spacing.three, padding: Spacing.four },
-  title: { fontSize: 18, fontWeight: '700', textAlign: 'right' },
   description: { fontSize: 14, lineHeight: 24, textAlign: 'right' },
   message: { fontSize: 14, lineHeight: 24, textAlign: 'center' },
   messageGroup: { alignItems: 'center', gap: Spacing.two },

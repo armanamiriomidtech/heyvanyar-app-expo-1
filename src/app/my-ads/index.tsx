@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppText as Text } from '@/components/app-text';
 import { strings } from '@/constants/strings';
-import { Colors, Spacing } from '@/constants/theme';
+import { Colors, FontFamilies, Spacing } from '@/constants/theme';
 import { getMyAds, type MyAd } from '@/features/ads/api';
 import { adTagLabels } from '@/features/ads/adTagLabels';
 import { getAdPriceLabel } from '@/features/ads/priceLabel';
@@ -242,13 +242,20 @@ const styles = StyleSheet.create({
   imagePlaceholder: { alignItems: 'center', justifyContent: 'center', padding: Spacing.two },
   placeholderText: { fontSize: 12, textAlign: 'center' },
   adDetails: { alignItems: 'flex-end', flex: 1, gap: Spacing.one },
-  adTitle: { fontSize: 14, fontWeight: '600', textAlign: 'right' },
-  featuredLabel: { fontSize: 10, fontWeight: '400' },
-  price: { fontSize: 12, fontWeight: '500', textAlign: 'right' },
-  adStatus: { fontSize: 12, fontWeight: '500', textAlign: 'right' },
+  adTitle: { fontFamily: FontFamilies.light, fontSize: 14, fontWeight: '600', textAlign: 'right' },
+  featuredLabel: { fontFamily: FontFamilies.light, fontSize: 10, fontWeight: '400' },
+  price: { fontFamily: FontFamilies.light, fontSize: 12, fontWeight: '500', textAlign: 'right' },
+  adStatus: { fontFamily: FontFamilies.light, fontSize: 12, fontWeight: '500', textAlign: 'right' },
   adTags: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 2, marginTop: 6 },
-  adTag: { borderRadius: 4, fontSize: 11, overflow: 'hidden', paddingHorizontal: 6, paddingVertical: 2 },
-  publishDetails: { fontSize: 11, textAlign: 'right' },
+  adTag: {
+    borderRadius: 4,
+    fontFamily: FontFamilies.light,
+    fontSize: 11,
+    overflow: 'hidden',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  publishDetails: { fontFamily: FontFamilies.light, fontSize: 11, textAlign: 'right' },
   separator: { backgroundColor: Colors.light.border, height: StyleSheet.hairlineWidth },
   pressed: { opacity: 0.7 },
 });

@@ -334,6 +334,7 @@ export const strings = {
     closePhotoPreview: 'بستن پیش‌نمایش عکس',
     closeVideoPreview: 'بستن پیش‌نمایش ویدیو',
     editPhoto: 'ویرایش عکس',
+    reselectPhoto: 'انتخاب مجدد',
     cropCancel: 'انصراف',
     cropDone: 'تأیید',
     sendPhoto: 'ارسال عکس',

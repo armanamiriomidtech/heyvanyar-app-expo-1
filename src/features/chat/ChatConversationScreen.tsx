@@ -798,9 +798,10 @@ export default function ChatConversationScreen({
     setIsEditingSelectedImage(true);
     setMediaPreviewError('');
     try {
+      const hasBeenEdited = upload.hasBeenEdited === true;
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        allowsEditing: true,
+        allowsEditing: !hasBeenEdited,
         allowsMultipleSelection: false,
         quality: 1,
       });
@@ -812,6 +813,7 @@ export default function ChatConversationScreen({
       useChatMediaUploadStore.getState().updateUpload(conversationKey, {
         media,
         format: asset.mimeType?.split('/')[1] ?? 'image',
+        hasBeenEdited: !hasBeenEdited,
         status: 'preview',
         error: '',
       });
@@ -1808,7 +1810,9 @@ export default function ChatConversationScreen({
                       <ActivityIndicator size="small" color={colors.text} />
                     ) : null}
                     <Text style={[styles.photoPreviewButtonText, { color: colors.text }]}>
-                      {strings.tabs.editPhoto}
+                      {activeMediaUpload?.hasBeenEdited
+                        ? strings.tabs.reselectPhoto
+                        : strings.tabs.editPhoto}
                     </Text>
                   </Pressable>
                 ) : null}
