@@ -58,7 +58,7 @@ Join our community of developers creating universal apps.
 ## API environments
 
 Local development uses `.env.development` with `http://localhost:5000`. Production
-and preview EAS builds use `https://www.heyvanyar.ir`; these URLs are also set in
+and preview EAS builds use `https://www.nejadshenas.ir`; these URLs are also set in
 `eas.json` so cloud builds use the matching API.
 
 For a physical device, `localhost` points to the device itself. Create an ignored
@@ -89,7 +89,7 @@ Restart Expo after changing local environment files. Build with
 Zarinpal payments are started through the authenticated payments API. The app
 opens the returned payment URL and verifies the result with the payment status
 API; it does not call the gateway callback itself. Configure the backend
-`MOBILE_PAYMENT_RETURN_URL` as `heyvanyar://payment/result` and make sure
+`MOBILE_PAYMENT_RETURN_URL` as `nejadshenas://payment/result` and make sure
 `API_PUBLIC_URL` is reachable by Zarinpal. Keep gateway credentials on the
-server. The Expo scheme is `heyvanyar`; rebuild the native app after changing
+server. The Expo scheme is `nejadshenas`; rebuild the native app after changing
 the scheme so the deep link is registered.

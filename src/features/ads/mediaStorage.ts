@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 
 import { strings } from '@/constants/strings';
 
-const DATABASE_NAME = 'heyvanyar-ad-draft';
+const DATABASE_NAME = 'nejadshenas-ad-draft';
 const FILES_STORE = 'media';
 let databasePromise: Promise<IDBDatabase> | null = null;
 const objectUrls = new Map<string, string>();

@@ -5,8 +5,8 @@ import { Platform } from 'react-native';
 
 import { postAdView } from './api';
 
-const GUEST_ID_KEY = 'heyvanyar.guest-id.v1';
-const VIEWED_AD_PREFIX = 'heyvanyar.viewed-ad.v1.';
+const GUEST_ID_KEY = 'nejadshenas.guest-id.v1';
+const VIEWED_AD_PREFIX = 'nejadshenas.viewed-ad.v1.';
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const pendingViews = new Map<string, Promise<void>>();
 
