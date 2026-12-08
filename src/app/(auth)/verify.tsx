@@ -159,76 +159,78 @@ export default function VerifyScreen() {
               </Text>
             ) : null}
 
-            <Pressable
-              accessibilityLabel={strings.auth.verifyCode}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: verifyOtpMutation.isPending || code.length !== 5 }}
-              disabled={verifyOtpMutation.isPending || code.length !== 5}
-              onPress={() => void handleVerify(code)}
-              style={({ pressed }) => [
-                styles.button,
-                { backgroundColor: colors.primary },
-                pressed && !verifyOtpMutation.isPending ? styles.pressed : null,
-                verifyOtpMutation.isPending || code.length !== 5 ? styles.disabled : null,
-              ]}>
-              {verifyOtpMutation.isPending ? (
-                <ActivityIndicator
-                  accessibilityLabel={strings.common.loading}
-                  color={colors.onPrimary}
-                />
-              ) : (
-                <Text style={[styles.buttonText, { color: colors.onPrimary }]}>
-                  {strings.auth.verifyCode}
-                </Text>
-              )}
-            </Pressable>
-            <Pressable
-              accessibilityLabel={strings.auth.editPhone}
-              accessibilityRole="button"
-              onPress={() =>
-                router.replace({
-                  pathname: '/(auth)/login',
-                  ...(returnParams ? { params: returnParams } : {}),
-                })
-              }
-              style={({ pressed }) => pressed && styles.pressed}>
-              <Text style={[styles.editPhone, { color: colors.textSecondary }]}>
-                {strings.auth.editPhone}
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityLabel={
-                remainingSeconds > 0 ? strings.auth.resendIn(remainingSeconds) : strings.auth.resendCode
-              }
-              accessibilityRole="button"
-              accessibilityState={{
-                disabled: remainingSeconds > 0 || sendOtpMutation.isPending,
-              }}
-              disabled={remainingSeconds > 0 || sendOtpMutation.isPending}
-              onPress={() => void handleResend()}
-              style={({ pressed }) => pressed && styles.pressed}>
-              {sendOtpMutation.isPending ? (
-                <View style={styles.resendRow}>
-                  <ActivityIndicator size="small" color={colors.textSecondary} />
-                  <Text style={[styles.resendText, { color: colors.textSecondary }]}>
-                    {strings.auth.resendingCode}
-                  </Text>
-                </View>
-              ) : (
-                <Text
-                  style={[
-                    styles.resendText,
-                    { color: colors.textSecondary },
-                    remainingSeconds > 0 ? styles.disabledText : null,
-                  ]}>
-                  {remainingSeconds > 0
-                    ? strings.auth.resendIn(remainingSeconds)
-                    : strings.auth.resendCode}
-                </Text>
-              )}
-            </Pressable>
           </View>
         </ScrollView>
+        <View style={styles.footer}>
+          <Pressable
+            accessibilityLabel={strings.auth.verifyCode}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: verifyOtpMutation.isPending || code.length !== 5 }}
+            disabled={verifyOtpMutation.isPending || code.length !== 5}
+            onPress={() => void handleVerify(code)}
+            style={({ pressed }) => [
+              styles.button,
+              { backgroundColor: colors.primary },
+              pressed && !verifyOtpMutation.isPending ? styles.pressed : null,
+              verifyOtpMutation.isPending || code.length !== 5 ? styles.disabled : null,
+            ]}>
+            {verifyOtpMutation.isPending ? (
+              <ActivityIndicator
+                accessibilityLabel={strings.common.loading}
+                color={colors.onPrimary}
+              />
+            ) : (
+              <Text style={[styles.buttonText, { color: colors.onPrimary }]}>
+                {strings.auth.verifyCode}
+              </Text>
+            )}
+          </Pressable>
+          <Pressable
+            accessibilityLabel={strings.auth.editPhone}
+            accessibilityRole="button"
+            onPress={() =>
+              router.replace({
+                pathname: '/(auth)/login',
+                ...(returnParams ? { params: returnParams } : {}),
+              })
+            }
+            style={({ pressed }) => pressed && styles.pressed}>
+            <Text style={[styles.editPhone, { color: colors.textSecondary }]}>
+              {strings.auth.editPhone}
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityLabel={
+              remainingSeconds > 0 ? strings.auth.resendIn(remainingSeconds) : strings.auth.resendCode
+            }
+            accessibilityRole="button"
+            accessibilityState={{
+              disabled: remainingSeconds > 0 || sendOtpMutation.isPending,
+            }}
+            disabled={remainingSeconds > 0 || sendOtpMutation.isPending}
+            onPress={() => void handleResend()}
+            style={({ pressed }) => pressed && styles.pressed}>
+            {sendOtpMutation.isPending ? (
+              <View style={styles.resendRow}>
+                <ActivityIndicator size="small" color={colors.textSecondary} />
+                <Text style={[styles.resendText, { color: colors.textSecondary }]}>
+                  {strings.auth.resendingCode}
+                </Text>
+              </View>
+            ) : (
+              <Text
+                style={[
+                  styles.resendText,
+                  { color: colors.textSecondary },
+                  remainingSeconds > 0 ? styles.disabledText : null,
+                ]}>
+                {remainingSeconds > 0
+                  ? strings.auth.resendIn(remainingSeconds)
+                  : strings.auth.resendCode}
+              </Text>
+            )}
+          </Pressable>
+        </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -263,6 +265,13 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: 'center',
     padding: Spacing.four,
+  },
+  footer: {
+    alignItems: 'stretch',
+    gap: Spacing.three,
+    paddingHorizontal: Spacing.four,
+    paddingBottom: Spacing.two,
+    paddingTop: Spacing.two,
   },
   form: { gap: Spacing.three, width: '100%', alignSelf: 'center', maxWidth: 480 },
   title: { fontSize: 16, fontWeight: '500', textAlign: 'right' },

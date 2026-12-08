@@ -127,32 +127,33 @@ export default function LoginScreen() {
                 {errorMessage}
               </Text>
             ) : null}
-
-            <Pressable
-              accessibilityLabel={strings.auth.sendCode}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: sendOtpMutation.isPending }}
-              disabled={sendOtpMutation.isPending}
-              onPress={() => void handleSendCode()}
-              style={({ pressed }) => [
-                styles.button,
-                { backgroundColor: colors.primary },
-                pressed && !sendOtpMutation.isPending ? styles.pressed : null,
-                sendOtpMutation.isPending ? styles.disabled : null,
-              ]}>
-              {sendOtpMutation.isPending ? (
-                <ActivityIndicator
-                  accessibilityLabel={strings.common.loading}
-                  color={colors.onPrimary}
-                />
-              ) : (
-                <Text style={[styles.buttonText, { color: colors.onPrimary }]}>
-                  {strings.auth.sendCode}
-                </Text>
-              )}
-            </Pressable>
           </View>
         </ScrollView>
+        <View style={styles.footer}>
+          <Pressable
+            accessibilityLabel={strings.auth.sendCode}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: sendOtpMutation.isPending }}
+            disabled={sendOtpMutation.isPending}
+            onPress={() => void handleSendCode()}
+            style={({ pressed }) => [
+              styles.button,
+              { backgroundColor: colors.primary },
+              pressed && !sendOtpMutation.isPending ? styles.pressed : null,
+              sendOtpMutation.isPending ? styles.disabled : null,
+            ]}>
+            {sendOtpMutation.isPending ? (
+              <ActivityIndicator
+                accessibilityLabel={strings.common.loading}
+                color={colors.onPrimary}
+              />
+            ) : (
+              <Text style={[styles.buttonText, { color: colors.onPrimary }]}>
+                {strings.auth.sendCode}
+              </Text>
+            )}
+          </Pressable>
+        </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -188,6 +189,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: Spacing.four,
   },
+  footer: { paddingHorizontal: Spacing.four, paddingBottom: Spacing.two, paddingTop: Spacing.two },
   form: { gap: Spacing.three, width: '100%', alignSelf: 'center', maxWidth: 480 },
   title: { fontSize: 16, fontWeight: '500', textAlign: 'right' },
   description: { fontSize: 12, lineHeight: 26, textAlign: 'right', marginBottom: '20px' },

@@ -9,6 +9,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText as Text } from '@/components/app-text';
 import { strings } from '@/constants/strings';
@@ -90,6 +91,7 @@ export function LocationPickerModal({
   const [confirmError, setConfirmError] = useState(false);
   const scheme = useColorScheme();
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+  const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const currentParent = path[path.length - 1];
   const locationsQuery = useQuery({
@@ -400,7 +402,14 @@ export function LocationPickerModal({
           onPress={handleClose}
           style={[StyleSheet.absoluteFill, styles.backdrop]}
         />
-        <View style={[styles.modalCard, { backgroundColor: colors.background }]}>
+        <View
+          style={[
+            styles.modalCard,
+            {
+              backgroundColor: colors.background,
+              paddingBottom: Math.max(insets.bottom, Spacing.three),
+            },
+          ]}>
           <View style={styles.header}>
             <View
               style={[

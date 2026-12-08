@@ -248,6 +248,7 @@ export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: b
   const handleAddPhoto = async (replaceSelectedPhoto = false) => {
     if (pickerLock.current) return;
     if (replaceSelectedPhoto && !selectedPhoto) return;
+    const shouldCropSelectedPhoto = replaceSelectedPhoto && !selectedPhotoWasEdited;
     const photoLimit = useAdDraftStore.getState().isFeatured ? 10 : 5;
     if (useAdDraftStore.getState().photos.length >= photoLimit) {
       setErrorMessage(strings.tabs.photoLimitFor(photoLimit));
@@ -262,7 +263,7 @@ export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: b
       if (!(await requestMediaPermission())) return;
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        allowsEditing: false,
+        allowsEditing: shouldCropSelectedPhoto,
         quality: 1,
       });
       if (result.canceled) return;
@@ -272,7 +273,7 @@ export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: b
       const stored = await savePickedMedia(asset, createMediaKey());
       setPhotoPreviewError('');
       setSelectedPhoto({ ...stored, status: 'pending' });
-      setSelectedPhotoWasEdited(false);
+      setSelectedPhotoWasEdited(shouldCropSelectedPhoto);
       if (
         previousPhoto &&
         !useAdDraftStore.getState().photos.some((photo) => photo.key === previousPhoto.key)
@@ -281,46 +282,6 @@ export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: b
       }
     } catch (error) {
       setUploadError(error);
-    } finally {
-      pickerLock.current = false;
-      setIsPicking(false);
-    }
-  };
-
-  const handleEditSelectedPhoto = async () => {
-    if (!selectedPhoto || pickerLock.current || Platform.OS === 'web') return;
-    pickerLock.current = true;
-    setIsPicking(true);
-    setPhotoPreviewError('');
-    try {
-      const { default: ExpoImageCropTool } = await import('@bsky.app/expo-image-crop-tool');
-      const result = await ExpoImageCropTool.openCropperAsync({
-        imageUri: selectedPhoto.uri,
-        format: 'jpeg',
-        compressImageQuality: 0.9,
-        cancelButtonText: strings.tabs.cropCancel,
-        doneButtonText: strings.tabs.cropDone,
-      });
-      const editedPhoto = await savePickedMedia(
-        {
-          uri: result.path,
-          width: result.width,
-          height: result.height,
-          fileName: `${selectedPhoto.key}.jpg`,
-          mimeType: result.mimeType,
-        },
-        createMediaKey(),
-      );
-      const previousPhoto = selectedPhoto;
-      setSelectedPhoto({ ...editedPhoto, status: 'pending' });
-      setSelectedPhotoWasEdited(true);
-      if (!useAdDraftStore.getState().photos.some((photo) => photo.key === previousPhoto.key)) {
-        await deleteStoredMedia(previousPhoto.key, previousPhoto.uri);
-      }
-    } catch (error) {
-      if (!(error instanceof Error && error.message === 'Crop cancelled')) {
-        setPhotoPreviewError(getAuthErrorMessage(error, strings.tabs.mediaUploadFailed));
-      }
     } finally {
       pickerLock.current = false;
       setIsPicking(false);
@@ -941,11 +902,7 @@ export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: b
               <Pressable
                 accessibilityRole="button"
                 disabled={isPicking || isSendingSelectedPhoto || isSendingSelectedVideo}
-                onPress={() =>
-                  selectedPhotoWasEdited
-                    ? void handleAddPhoto(true)
-                    : void handleEditSelectedPhoto()
-                }
+                onPress={() => void handleAddPhoto(true)}
                 style={({ pressed }) => [
                   styles.photoPreviewButton,
                   { backgroundColor: colors.backgroundElement },

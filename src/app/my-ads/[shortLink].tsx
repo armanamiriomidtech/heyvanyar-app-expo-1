@@ -6,6 +6,7 @@ import {
   ActivityIndicator,
   Modal,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   View,
@@ -89,6 +90,13 @@ export default function MyAdManagementScreen() {
     }
   };
 
+  const handleRefresh = () => {
+    void Promise.all([
+      adQuery.refetch(),
+      ...(adId != null && !isDeleted ? [viewStatsQuery.refetch()] : []),
+    ]);
+  };
+
   if (!shortLink) {
     return (
       <SafeAreaView style={[styles.centered, { backgroundColor: colors.background }]}>
@@ -128,7 +136,16 @@ export default function MyAdManagementScreen() {
         <BackToMyAdsButton colors={colors} />
         <Text style={[styles.title, { color: colors.text }]}>{strings.tabs.adManagementTitle}</Text>
       </View>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl
+            colors={[colors.primary]}
+            onRefresh={handleRefresh}
+            refreshing={adQuery.isRefetching || viewStatsQuery.isRefetching}
+            tintColor={colors.primary}
+          />
+        }>
         <View style={[styles.adHeading, { backgroundColor: colors.backgroundElement }]}>
           <Text style={[styles.adTitle, { color: colors.text }]}>
             {adQuery.data.title}
