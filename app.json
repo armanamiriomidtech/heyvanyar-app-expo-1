@@ -1,17 +1,12 @@
 {
   "expo": {
-    "name": "nejadshenas",
+    "name": "NejadShenas",
     "slug": "heyvanyarApp",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "nejadshenas",
     "userInterfaceStyle": "automatic",
-    "splash": {
-      "image": "./assets/images/android-icon-foreground.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
-    },
     "ios": {
       "icon": "./assets/expo.icon"
     },
