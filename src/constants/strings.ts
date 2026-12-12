@@ -29,6 +29,7 @@ export const strings = {
     sendingCode: 'در حال ارسال کد…',
     verifyTitle: 'تأیید شماره موبایل',
     verifyDescription: 'کد پیامک‌شده به این شماره را وارد کنید:',
+    testCode: 'کد ورود تست (برای ورود سریع لمس کنید)',
     editPhone: 'ویرایش شماره موبایل',
     codeLabel: 'کد تأیید پنج‌رقمی',
     verifyCode: 'تأیید و ورود',

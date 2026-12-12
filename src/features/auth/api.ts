@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { strings } from '@/constants/strings';
+import { env } from '@/constants/env';
 import { http, HttpError } from '@/services/http';
 
 import { accessTokenSchema, type AccessToken } from './types';
@@ -55,7 +56,7 @@ export function normalizePhone(value: string): string {
   return normalizeDigits(value);
 }
 
-export async function sendOtp(phone: string): Promise<void> {
+export async function sendOtp(phone: string): Promise<string | null> {
   const normalizedPhone = normalizePhone(phone);
   if (!phoneSchema.safeParse(normalizedPhone).success) {
     throw new Error(strings.auth.phoneInvalid);
@@ -67,9 +68,12 @@ export async function sendOtp(phone: string): Promise<void> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ mobile: normalizedPhone }),
   });
-  if (!sendOtpResponseSchema.safeParse(response).success) {
+  const parsed = sendOtpResponseSchema.safeParse(response);
+  if (!parsed.success) {
     throw new Error(strings.auth.invalidResponse);
   }
+
+  return env.showTestOtp ? parsed.data.data?.code ?? null : null;
 }
 
 export async function verifyOtp(phone: string, code: string): Promise<VerifyOtpResponse> {

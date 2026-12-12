@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppText as Text } from '@/components/app-text';
+import { env } from '@/constants/env';
 import { strings } from '@/constants/strings';
 import { Colors, Spacing } from '@/constants/theme';
 import { getAuthErrorMessage, HttpError } from '@/features/auth/api';
@@ -27,22 +28,29 @@ import { SymbolView } from 'expo-symbols';
 export default function VerifyScreen() {
   const {
     phone: rawPhone,
+    debugCode: rawDebugCode,
     returnTo: rawReturnTo,
     adShortLink: rawAdShortLink,
     pvId: rawPvId,
   } = useLocalSearchParams<{
     phone?: string;
+    debugCode?: string;
     returnTo?: string;
     adShortLink?: string;
     pvId?: string;
   }>();
   const phone = typeof rawPhone === 'string' ? rawPhone : '';
+  const initialDebugCode =
+    env.showTestOtp && typeof rawDebugCode === 'string' && /^\d{5}$/.test(rawDebugCode)
+      ? rawDebugCode
+      : null;
   const returnParams = getLoginReturnParams({
     returnTo: rawReturnTo,
     adShortLink: rawAdShortLink,
     pvId: rawPvId,
   });
   const [code, setCode] = useState('');
+  const [debugCode, setDebugCode] = useState(initialDebugCode);
   const [errorMessage, setErrorMessage] = useState('');
   const submitLock = useRef(false);
   const resendLock = useRef(false);
@@ -80,7 +88,8 @@ export default function VerifyScreen() {
     resendLock.current = true;
     setErrorMessage('');
     try {
-      await sendOtpMutation.mutateAsync(phone);
+      const nextDebugCode = await sendOtpMutation.mutateAsync(phone);
+      setDebugCode(nextDebugCode);
       setCode('');
       start(60);
     } catch (error) {
@@ -141,6 +150,22 @@ export default function VerifyScreen() {
               {strings.auth.verifyDescription}
             </Text>
             <Text style={[styles.phone, { color: colors.text }]}>{phone}</Text>
+
+            {debugCode ? (
+              <Pressable
+                accessibilityLabel={`${strings.auth.testCode}: ${debugCode}`}
+                accessibilityRole="button"
+                onPress={() => {
+                  setCode(debugCode);
+                  void handleVerify(debugCode);
+                }}
+                style={({ pressed }) => [styles.debugCode, pressed && styles.pressed]}>
+                <Text style={[styles.debugCodeLabel, { color: colors.textSecondary }]}>
+                  {strings.auth.testCode}
+                </Text>
+                <Text style={[styles.debugCodeValue, { color: colors.primary }]}>{debugCode}</Text>
+              </Pressable>
+            ) : null}
 
             <OtpInput
               accessibilityLabel={strings.auth.codeLabel}
@@ -277,6 +302,16 @@ const styles = StyleSheet.create({
   title: { fontSize: 16, fontWeight: '500', textAlign: 'right' },
   description: { fontSize: 12, lineHeight: 26, textAlign: 'right' },
   phone: { fontSize: 14, fontWeight: '500', textAlign: 'right', writingDirection: 'ltr' },
+  debugCode: {
+    alignItems: 'center',
+    borderColor: Colors.light.primary,
+    borderRadius: 12,
+    borderWidth: 1,
+    gap: Spacing.one,
+    padding: Spacing.three,
+  },
+  debugCodeLabel: { fontSize: 12, textAlign: 'center' },
+  debugCodeValue: { fontSize: 24, fontWeight: '700', letterSpacing: 6 },
   editPhone: { fontSize: 12, textAlign: 'right', color: Colors.light.primary },
   button: {
     alignItems: 'center',

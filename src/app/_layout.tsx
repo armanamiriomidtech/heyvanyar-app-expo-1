@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
+import { NavigationBar } from 'expo-navigation-bar';
 import {
   DarkTheme,
   DefaultTheme,
@@ -10,6 +11,7 @@ import {
   useSegments,
 } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View, useColorScheme } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -74,6 +76,8 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
         <ThemeProvider value={theme}>
+          <StatusBar style="dark" />
+          <NavigationBar style="light" />
           {isLoading ? null : hydrationError ? (
             <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
               <View style={styles.errorContent}>

@@ -7,6 +7,7 @@ function required(value: string | undefined, name: string): string {
 export const env = {
   apiUrl: required(process.env.EXPO_PUBLIC_API_URL, 'EXPO_PUBLIC_API_URL'),
   chatUrl: getChatUrl(),
+  showTestOtp: process.env.EXPO_PUBLIC_SHOW_OTP === 'true',
 };
 
 function getChatUrl(): string {

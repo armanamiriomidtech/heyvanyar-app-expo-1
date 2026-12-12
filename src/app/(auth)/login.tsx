@@ -57,11 +57,12 @@ export default function LoginScreen() {
     setPhoneError('');
     setErrorMessage('');
     try {
-      await sendOtpMutation.mutateAsync(normalizedPhone);
+      const debugCode = await sendOtpMutation.mutateAsync(normalizedPhone);
       router.push({
         pathname: '/(auth)/verify',
         params: {
           phone: normalizedPhone,
+          ...(debugCode ? { debugCode } : {}),
           ...returnParams,
         },
       });

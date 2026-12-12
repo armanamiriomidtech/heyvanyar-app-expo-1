@@ -8,7 +8,8 @@
       "developmentClient": true,
       "distribution": "internal",
       "env": {
-        "EXPO_PUBLIC_API_URL": "http://localhost:5000"
+        "EXPO_PUBLIC_API_URL": "http://localhost:5000",
+        "EXPO_PUBLIC_SHOW_OTP": "true"
       }
     },
     "preview": {
@@ -17,13 +18,17 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://www.nejadshenas.ir"
+        "EXPO_PUBLIC_API_URL": "https://api.nejadshenas.ir",
+        "EXPO_PUBLIC_CHAT_URL": "https://chat.nejadshenas.ir",
+        "EXPO_PUBLIC_SHOW_OTP": "true"
       }
     },
     "production": {
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://www.nejadshenas.ir"
+        "EXPO_PUBLIC_API_URL": "https://api.nejadshenas.ir",
+        "EXPO_PUBLIC_CHAT_URL": "https://chat.nejadshenas.ir",
+        "EXPO_PUBLIC_SHOW_OTP": "false"
       }
     }
   },

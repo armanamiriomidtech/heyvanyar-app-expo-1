@@ -56,7 +56,7 @@ export function NeshanMap({
             });
           }
         }}
-        source={{ html, baseUrl: 'https://www.nejadshenas.ir' }}
+        source={{ html, baseUrl: 'https://api.nejadshenas.ir' }}
         style={styles.map}
       />
       {editable ? (

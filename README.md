@@ -58,8 +58,12 @@ Join our community of developers creating universal apps.
 ## API environments
 
 Local development uses `.env.development` with `http://localhost:5000`. Production
-and preview EAS builds use `https://www.nejadshenas.ir`; these URLs are also set in
+and preview EAS builds use `https://api.nejadshenas.ir`; these URLs are also set in
 `eas.json` so cloud builds use the matching API.
+
+The temporary OTP display is enabled only for development and internal preview
+builds. Production builds keep it disabled. Do not distribute preview builds:
+the API currently includes the OTP in its login response.
 
 For a physical device, `localhost` points to the device itself. Create an ignored
 `.env.development.local` file with your computer's LAN IP and port, for example:
@@ -77,6 +81,7 @@ allowed origins and usage limits in the Neshan developer panel.
 The chat Socket.IO server defaults to the same host on port `5001`. If it runs on
 a different host, set `EXPO_PUBLIC_CHAT_URL` to its base URL (for example,
 `http://192.168.1.10:5001`).
+Production and preview builds connect to `https://chat.nejadshenas.ir`.
 For browser clients, the Socket.IO auth guard must also accept the `accessToken`
 value from `client.handshake.auth`; browsers cannot set a custom Cookie header.
 

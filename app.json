@@ -7,6 +7,7 @@
     "icon": "./assets/images/icon.png",
     "scheme": "nejadshenas",
     "userInterfaceStyle": "automatic",
+    "backgroundColor": "#F0F0F2",
     "ios": {
       "icon": "./assets/expo.icon"
     },
@@ -15,6 +16,7 @@
       "watchFolders": ["./src"]
     },
     "android": {
+      "backgroundColor": "#F0F0F2",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png"
@@ -28,6 +30,19 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-status-bar",
+        {
+          "style": "dark"
+        }
+      ],
+      [
+        "expo-navigation-bar",
+        {
+          "enforceContrast": false,
+          "style": "light"
+        }
+      ],
       [
         "expo-splash-screen",
         {
