@@ -193,7 +193,7 @@ const myAdSchema = z
     isPremium: z.boolean().optional(),
     isPremiumRequested: z.boolean().optional(),
     tags: z.array(z.enum(adTagValues)).max(2).optional(),
-    publishAt: z.string().min(1).optional(),
+    publishAt: z.string().min(1).nullable().optional(),
     showMobile: z.boolean().nullable().optional(),
     activeChat: z.boolean().nullable().optional(),
     location: z
@@ -243,7 +243,7 @@ const adDetailsSchema = z
     price: z.string().regex(/^\d+(?:\.\d+)?$/),
     priceType: z.enum(['free', 'contract', '']).nullable().optional(),
     description: z.string(),
-    publishAt: z.string().min(1),
+    publishAt: z.string().min(1).nullable().optional(),
     status: adStatusSchema.optional(),
     isPaid: z.boolean().optional(),
     isPremium: z.boolean().optional(),

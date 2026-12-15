@@ -235,7 +235,9 @@ export default function MyAdPreviewScreen({
   const imageCount = slides.filter((slide) => slide.type === 'image').length;
   const priceLabel = getAdPriceLabel(ad.price, ad.priceType);
   const localizedTags = ad.tags?.map((tag) => adTagLabels[tag]) ?? [];
-  const relativeTime = formatPersianRelativeTime(ad.publishAt);
+  const relativeTime = ad.publishAt
+    ? formatPersianRelativeTime(ad.publishAt)
+    : '';
   const locationLabel = ad.location
     ? [ad.location.parentLocation?.title, ad.location.title].filter(Boolean).join('/')
     : '';
