@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-import { strings } from '@/constants/strings';
 import { env } from '@/constants/env';
+import { strings } from '@/constants/strings';
 import { http, HttpError } from '@/services/http';
 
 import { accessTokenSchema, type AccessToken } from './types';
@@ -20,6 +20,16 @@ const sendOtpResponseSchema = z
   })
   .passthrough();
 
+const roleSchema = z
+  .object({
+    id: z.number().int(),
+    name: z.string(),
+    enName: z.string(),
+    createdAt: z.string(), // یا z.coerce.date() اگر تبدیل به Date می‌خواید
+    permissions: z.array(z.unknown()), // چون نمونه‌تون خالیه؛ اگر ساختار مشخص داره دقیق‌ترش کنید
+  })
+  .passthrough();
+
 const verifyOtpResponseSchema = z
   .object({
     statusCode: z.number().int().positive(),
@@ -34,7 +44,7 @@ const verifyOtpResponseSchema = z
             name: z.string(),
             family: z.string(),
             status: z.string(),
-            roles: z.array(z.string()),
+            roles: z.array(roleSchema),
           })
           .passthrough(),
       })
@@ -121,3 +131,4 @@ export function getAuthErrorMessage(
 }
 
 export { HttpError } from '@/services/http';
+

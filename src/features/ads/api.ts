@@ -156,6 +156,7 @@ const adStatusSchema = z.enum([
   'reported',
   'published',
   'paid',
+  'rejected',
 ]);
 
 export const reportReasonValues = [

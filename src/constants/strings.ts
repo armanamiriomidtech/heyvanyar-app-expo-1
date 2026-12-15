@@ -183,6 +183,7 @@ export const strings = {
     myAdStatusPublished: 'فعال',
     myAdStatusPaid: 'پرداخت‌شده؛ در انتظار بررسی',
     myAdDeletedNotice: 'آگهی حذف شده است',
+    myAdStatusRejected: 'رد شده',
     adManagementTitle: 'مدیریت آگهی',
     adUpgradeMenu: 'پرداخت و ارتقا',
     adUpgradeTitle: 'ارتقای آگهی به آگهی ویژه',

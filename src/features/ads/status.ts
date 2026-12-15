@@ -20,6 +20,8 @@ export function getAdStatusDisplay(
       return { label: strings.tabs.myAdStatusReported, color: Colors.light.error };
     case 'published':
       return { label: strings.tabs.myAdStatusPublished, color: Colors.light.success };
+          case 'rejected':
+      return { label: strings.tabs.myAdStatusRejected, color: Colors.light.error };
     default:
       return null;
   }
