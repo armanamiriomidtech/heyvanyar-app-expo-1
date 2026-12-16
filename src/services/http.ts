@@ -96,9 +96,13 @@ async function uploadFile(
   file: Blob,
   fileName: string,
   signal?: AbortSignal,
+  formFields?: Record<string, string>,
 ): Promise<unknown> {
   const body = new FormData();
   body.append('file', file, fileName);
+  for (const [name, value] of Object.entries(formFields ?? {})) {
+    body.append(name, value);
+  }
   return request(path, { method: 'POST', body, signal }, true);
 }
 

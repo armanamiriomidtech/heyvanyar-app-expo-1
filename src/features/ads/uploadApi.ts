@@ -23,11 +23,18 @@ export async function uploadChatMedia(
   uri: string,
   fileName: string,
   type: 'image' | 'video',
+  pvId: string | undefined,
   signal: AbortSignal,
 ): Promise<{ storedName: string; fullUrl: string; size: number }> {
   const file = await getStoredMedia(key, uri);
   const path = type === 'video' ? '/files-v2/upload-video' : '/files-v2/upload-image';
-  const response = await http.uploadFile(path, file, fileName, signal);
+  const response = await http.uploadFile(
+    path,
+    file,
+    fileName,
+    signal,
+    pvId ? { pvId } : undefined,
+  );
   const parsed = chatMediaUploadResultSchema.safeParse(response);
   if (!parsed.success) throw new Error(strings.auth.invalidResponse);
   return { storedName: parsed.data.storedName, fullUrl: parsed.data.fullUrl, size: file.size };

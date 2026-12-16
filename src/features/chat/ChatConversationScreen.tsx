@@ -860,6 +860,7 @@ export default function ChatConversationScreen({
         upload.media.uri,
         upload.media.fileName,
         upload.type,
+        pvId,
         controller.signal,
       );
       if (controller.signal.aborted) {
