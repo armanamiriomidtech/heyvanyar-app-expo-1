@@ -46,6 +46,14 @@ export default function MyAdManagementScreen() {
   const isDeleted = adQuery.data?.status === 'deleted';
   const isPaid = adQuery.data?.status === 'paid' || adQuery.data?.isPaid === true;
   const adStatus = getAdStatusDisplay(adQuery.data?.status);
+  const rejectionReason =
+    adQuery.data?.status === 'rejected'
+      ? adQuery.data.history
+          ?.slice()
+          .reverse()
+          .find((entry) => entry.newStatus === 'rejected')
+          ?.reason?.trim()
+      : undefined;
   const viewStatsQuery = useQuery({
     queryKey: ['ad-view-stats', adId],
     queryFn: () => {
@@ -156,7 +164,17 @@ export default function MyAdManagementScreen() {
             ) : null}
           </Text>
           {adStatus ? (
-            <Text style={[styles.adStatus, { color: adStatus.color }]}>{adStatus.label}</Text>
+            <Text
+              style={[
+                styles.adStatus,
+                rejectionReason
+                  ? styles.rejectionReason
+                  : { color: adStatus.color },
+              ]}>
+              {rejectionReason
+                ? `${adStatus.label} ${strings.tabs.myAdStatusRejectedReasonPrefix} ${rejectionReason}`
+                : adStatus.label}
+            </Text>
           ) : null}
         </View>
         {isDeleted ? null : (
@@ -461,6 +479,7 @@ const styles = StyleSheet.create({
   adHeading: { borderRadius: 14, gap: Spacing.one, padding: Spacing.three },
   adTitle: { fontSize: 16, fontWeight: '500', textAlign: 'right' },
   adStatus: { fontSize: 12, fontWeight: '400', textAlign: 'right' },
+  rejectionReason: { color: '#B77900', fontSize: 14, fontWeight: '400', textAlign: 'right' },
   chartCard: { borderRadius: 14, gap: Spacing.two, padding: Spacing.three },
   sectionTitle: { fontSize: 14, fontWeight: '700', textAlign: 'right' },
   totalViews: { fontSize: 14, fontWeight: '700', textAlign: 'right' },

@@ -290,6 +290,17 @@ const adDetailsSchema = z
     files: z.array(adMediaSchema).optional(),
     mainImage: adMediaSchema.nullable().optional(),
     video: adMediaSchema.nullable().optional(),
+    history: z
+      .array(
+        z
+          .object({
+            newStatus: adStatusSchema.nullable().optional(),
+            reason: z.string().nullable().optional(),
+          })
+          .passthrough(),
+      )
+      .nullable()
+      .optional(),
   })
   .passthrough();
 
