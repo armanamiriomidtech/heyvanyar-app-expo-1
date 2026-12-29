@@ -20,6 +20,39 @@ export const strings = {
     backToHome: 'بازگشت به صفحهٔ اصلی',
     fontLoadError: 'بارگذاری فونت برنامه با مشکل روبه‌رو شد.',
   },
+  appConfig: {
+    loading: 'در حال دریافت تنظیمات برنامه…',
+    loadError:
+      'کاربر گرامی، متأسفانه در دریافت تنظیمات برنامه مشکلی فنی پیش آمده است. تیم فنی در حال بررسی و رفع آن است. لطفاً چند دقیقهٔ دیگر دوباره تلاش کنید. بابت این مشکل از شما پوزش می‌خواهیم.',
+    invalidResponse: 'پاسخ تنظیمات برنامه معتبر نیست.',
+    appDisabledTitle: 'برنامه موقتاً در دسترس نیست',
+    appDisabledMessage:
+      'کاربر گرامی، دسترسی به برنامه موقتاً غیرفعال است. لطفاً کمی بعد دوباره تلاش کنید.',
+    newRegistrationDisabled: 'ثبت‌نام کاربران جدید در حال حاضر غیرفعال است',
+    forceUpdateTitle: 'به‌روزرسانی ضروری است',
+    forceUpdateMessage: (current: string, latest: string) =>
+      `برای ادامه، برنامه را به نسخهٔ ${latest} به‌روزرسانی کنید. نسخهٔ فعلی شما ${current} است.`,
+    updateApp: 'دریافت نسخهٔ جدید',
+    checkAgain: 'بررسی مجدد',
+    storeOpenError: 'باز کردن فروشگاه انجام نشد. لطفاً آن را دستی باز کنید.',
+    close: 'بستن',
+    retry: 'تلاش دوباره',
+    featureDisabledTitle: (feature: string) => `${feature} موقتاً غیرفعال است`,
+    featureDisabledUntil: (feature: string, until: string) =>
+      `کاربر گرامی، برای رفع مشکلات فنی، ${feature} تا ${until} غیرفعال است. بابت صبر و شکیبایی شما سپاسگزاریم.`,
+    featureDisabled: (feature: string) =>
+      `کاربر گرامی، ${feature} در حال حاضر غیرفعال است. بابت صبر و شکیبایی شما سپاسگزاریم.`,
+    featureNames: {
+      premiumAdCreation: 'ساخت آگهی ویژه',
+      adCreation: 'ساخت آگهی',
+      adEditing: 'ویرایش آگهی',
+      chat: 'گفت‌وگو',
+      newRegistration: 'ثبت‌نام',
+      payment: 'پرداخت',
+      fileUpload: 'بارگذاری فایل',
+      notification: 'اعلان‌ها',
+    },
+  },
   auth: {
     loginTitle: 'ورود یا ثبت‌نام',
     loginDescription: 'برای ورود یا ساخت حساب، شماره موبایلتان را وارد کنید.',

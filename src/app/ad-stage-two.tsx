@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -23,6 +23,7 @@ import {
   priceToPersianWords,
 } from '@/features/ads/priceUtils';
 import { getAuthErrorMessage, normalizeDigits } from '@/features/auth/api';
+import { useAppConfig } from '@/features/app-config/AppConfigGate';
 import { LocationPickerModal } from '@/features/location/LocationPickerModal';
 import type { LocationSelectionAction } from '@/features/location/locationApi';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -42,6 +43,13 @@ export default function AdStageTwoScreen() {
   const shortLink = Array.isArray(rawShortLink) ? rawShortLink[0] : rawShortLink;
   const featuredParam = Array.isArray(rawFeatured) ? rawFeatured[0] : rawFeatured;
   const requestedFeatured = !shortLink && featuredParam === 'true';
+  const { config, requestFeature } = useAppConfig();
+  const requiredFeature = shortLink
+    ? 'adEditing'
+    : requestedFeatured
+      ? 'premiumAdCreation'
+      : 'adCreation';
+  const canUseAdFlow = config.features[requiredFeature];
   const draftStatus = useAdDraftStore((state) => state.status);
   const isFeatured = useAdDraftStore((state) => state.isFeatured);
   const tags = useAdDraftStore((state) => state.tags);
@@ -76,8 +84,16 @@ export default function AdStageTwoScreen() {
     descriptionLength >= 10 &&
     descriptionLength <= 1000;
 
+  useEffect(() => {
+    if (!canUseAdFlow) {
+      requestFeature(requiredFeature);
+      router.replace('/(tabs)');
+    }
+  }, [canUseAdFlow, requestFeature, requiredFeature]);
+
   useFocusEffect(
     useCallback(() => {
+      if (!canUseAdFlow) return;
       let isFocused = true;
       let controller: AbortController | null = null;
       const checkHydration = () => {
@@ -111,7 +127,7 @@ export default function AdStageTwoScreen() {
         unsubscribe();
         controller?.abort();
       };
-    }, [hydrate, requestedFeatured, shortLink]),
+    }, [canUseAdFlow, hydrate, requestedFeatured, shortLink]),
   );
 
   const updateDetails = (changes: Partial<DraftDetails>) => {
@@ -195,6 +211,7 @@ export default function AdStageTwoScreen() {
   };
 
   const continueToMap = () => {
+    if (!requestFeature(requiredFeature)) return;
     setDidAttemptContinue(true);
     if (!isFormValid || errorMessage) return;
     router.push(
@@ -209,6 +226,8 @@ export default function AdStageTwoScreen() {
           },
     );
   };
+
+  if (!canUseAdFlow) return null;
 
   if (draftStatus === 'idle' || draftStatus === 'loading') {
     return (

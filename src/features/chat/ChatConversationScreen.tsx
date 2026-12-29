@@ -32,6 +32,7 @@ import {
 } from '@/features/ads/mediaStorage';
 import { uploadChatMedia } from '@/features/ads/uploadApi';
 import { getAuthErrorMessage } from '@/features/auth/api';
+import { useAppConfig } from '@/features/app-config/AppConfigGate';
 import { ChatReportModal } from '@/features/chat/ChatReportModal';
 import {
   formatChatDateTime,
@@ -181,6 +182,7 @@ export default function ChatConversationScreen({
   adShortLink,
   pvId,
 }: ChatConversationScreenProps) {
+  const { requestFeature } = useAppConfig();
   const status = useAuthStore((state) => state.status);
   const scheme = useColorScheme();
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
@@ -700,6 +702,7 @@ export default function ChatConversationScreen({
   };
 
   const pickAndUploadMedia = async (type: 'image') => {
+    if (!requestFeature('fileUpload')) return;
     if (
       pickerLock.current ||
       isUploadingMedia ||
@@ -827,6 +830,7 @@ export default function ChatConversationScreen({
   };
 
   const handleSendSelectedMedia = async () => {
+    if (!requestFeature('fileUpload')) return;
     const upload = useChatMediaUploadStore.getState().uploads[conversationKey];
     if (upload?.type === 'video') {
       await handleCloseSelectedMedia();

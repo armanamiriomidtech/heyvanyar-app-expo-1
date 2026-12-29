@@ -20,6 +20,7 @@ import { AppText as Text } from '@/components/app-text';
 import { strings } from '@/constants/strings';
 import { Colors, FontFamilies, Spacing } from '@/constants/theme';
 import { getOrCreateGuestId } from '@/features/ads/viewTracking';
+import { AppConfigGate } from '@/features/app-config/AppConfigGate';
 import { isPostLoginRouteActive } from '@/features/auth/returnRoute';
 import { useAuthStore } from '@/store/authStore';
 
@@ -102,7 +103,9 @@ export default function RootLayout() {
               </View>
             </SafeAreaView>
           ) : (
-            <AuthNavigation />
+            <AppConfigGate>
+              <AuthNavigation />
+            </AppConfigGate>
           )}
         </ThemeProvider>
       </QueryClientProvider>

@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -19,6 +19,7 @@ import { useAdDraftStore } from '@/features/ads/draftStore';
 import { deleteStoredMedia } from '@/features/ads/mediaStorage';
 import { MAX_AD_PRICE } from '@/features/ads/priceUtils';
 import { getAuthErrorMessage } from '@/features/auth/api';
+import { useAppConfig } from '@/features/app-config/AppConfigGate';
 import type { MapCoordinates } from '@/features/location/neshanMapUtils';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { HttpError } from '@/services/http';
@@ -32,6 +33,13 @@ export default function AdStageThreeScreen() {
   const shortLink = Array.isArray(rawShortLink) ? rawShortLink[0] : rawShortLink;
   const featuredParam = Array.isArray(rawFeatured) ? rawFeatured[0] : rawFeatured;
   const requestedFeatured = !shortLink && featuredParam === 'true';
+  const { config, requestFeature } = useAppConfig();
+  const requiredFeature = shortLink
+    ? 'adEditing'
+    : requestedFeatured
+      ? 'premiumAdCreation'
+      : 'adCreation';
+  const canUseAdFlow = config.features[requiredFeature];
   const queryClient = useQueryClient();
   const draftStatus = useAdDraftStore((state) => state.status);
   const category = useAdDraftStore((state) => state.category);
@@ -52,8 +60,16 @@ export default function AdStageThreeScreen() {
   const scheme = useColorScheme();
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
 
+  useEffect(() => {
+    if (!canUseAdFlow) {
+      requestFeature(requiredFeature);
+      router.replace('/(tabs)');
+    }
+  }, [canUseAdFlow, requestFeature, requiredFeature]);
+
   useFocusEffect(
     useCallback(() => {
+      if (!canUseAdFlow) return;
       let isFocused = true;
       let controller: AbortController | null = null;
       const checkHydration = () => {
@@ -87,7 +103,7 @@ export default function AdStageThreeScreen() {
         unsubscribe();
         controller?.abort();
       };
-    }, [hydrate, requestedFeatured, shortLink]),
+    }, [canUseAdFlow, hydrate, requestedFeatured, shortLink]),
   );
 
   const hasUnreadyPhoto = photos.some(
@@ -140,6 +156,7 @@ export default function AdStageThreeScreen() {
 
   const handlePublish = async () => {
     if (publishLock.current || isPublishing) return;
+    if (!requestFeature(requiredFeature)) return;
     setDidAttemptPublish(true);
     if (!isPublishReady) return;
 
@@ -256,6 +273,8 @@ export default function AdStageThreeScreen() {
       setIsPublishing(false);
     }
   };
+
+  if (!canUseAdFlow) return null;
 
   if (draftStatus === 'idle' || draftStatus === 'loading') {
     return (

@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -8,18 +8,29 @@ import { AppText as Text } from '@/components/app-text';
 import { strings } from '@/constants/strings';
 import { Colors, Spacing } from '@/constants/theme';
 import { getAuthErrorMessage } from '@/features/auth/api';
+import { useAppConfig } from '@/features/app-config/AppConfigGate';
 import { startAdUpgrade } from '@/features/payments/api';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
 export default function AdUpgradeScreen() {
   const { shortLink: rawShortLink } = useLocalSearchParams<{ shortLink: string | string[] }>();
   const shortLink = Array.isArray(rawShortLink) ? rawShortLink[0] : rawShortLink;
+  const { config, requestFeature } = useAppConfig();
+  const paymentEnabled = config.features.payment;
   const scheme = useColorScheme();
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
   const [errorMessage, setErrorMessage] = useState('');
   const [isStarting, setIsStarting] = useState(false);
 
+  useEffect(() => {
+    if (!paymentEnabled) {
+      requestFeature('payment');
+      router.replace('/(tabs)');
+    }
+  }, [paymentEnabled, requestFeature]);
+
   const handlePayment = async () => {
+    if (!requestFeature('payment')) return;
     if (!shortLink || isStarting) return;
     setIsStarting(true);
     setErrorMessage('');
@@ -32,6 +43,8 @@ export default function AdUpgradeScreen() {
       setIsStarting(false);
     }
   };
+
+  if (!paymentEnabled) return null;
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>

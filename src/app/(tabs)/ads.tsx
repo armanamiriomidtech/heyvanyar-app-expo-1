@@ -28,6 +28,7 @@ import {
   savePickedMedia,
 } from '@/features/ads/mediaStorage';
 import { uploadAdImage, uploadAdVideo } from '@/features/ads/uploadApi';
+import { useAppConfig } from '@/features/app-config/AppConfigGate';
 import { CategoryPickerModal } from '@/features/ads/CategoryPickerModal';
 import type { Category } from '@/features/ads/categoryApi';
 import { getAuthErrorMessage } from '@/features/auth/api';
@@ -40,6 +41,13 @@ export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: b
   }>();
   const shortLink = Array.isArray(rawShortLink) ? rawShortLink[0] : rawShortLink;
   const requestedFeatured = !shortLink && forceFeatured;
+  const { config, requestFeature } = useAppConfig();
+  const requiredFeature = shortLink
+    ? 'adEditing'
+    : requestedFeatured
+      ? 'premiumAdCreation'
+      : 'adCreation';
+  const canUseAdFlow = config.features[requiredFeature];
   const authStatus = useAuthStore((state) => state.status);
   const draftStatus = useAdDraftStore((state) => state.status);
   const photos = useAdDraftStore((state) => state.photos);
@@ -74,14 +82,19 @@ export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: b
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
 
   useEffect(() => {
+    if (!canUseAdFlow) {
+      requestFeature(requiredFeature);
+      router.replace('/(tabs)');
+      return;
+    }
     if (authStatus === 'unauthenticated') {
       router.replace({ pathname: '/(auth)/login', params: { returnTo: 'ads' } });
     }
-  }, [authStatus]);
+  }, [authStatus, canUseAdFlow, requestFeature, requiredFeature]);
 
   useFocusEffect(
     useCallback(() => {
-      if (authStatus !== 'authenticated') return;
+      if (authStatus !== 'authenticated' || !canUseAdFlow) return;
 
       let isFocused = true;
       let controller: AbortController | null = null;
@@ -115,7 +128,7 @@ export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: b
         unsubscribe();
         controller?.abort();
       };
-    }, [authStatus, hydrate, requestedFeatured, shortLink]),
+    }, [authStatus, canUseAdFlow, hydrate, requestedFeatured, shortLink]),
   );
 
   const setUploadError = useCallback((error: unknown) => {
@@ -124,6 +137,7 @@ export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: b
 
   const startPhotoUpload = useCallback(
     async (photo: DraftPhoto) => {
+      if (!requestFeature('fileUpload')) return false;
       if (
         uploadControllers.current.has(photo.key) ||
         !useAdDraftStore.getState().photos.some((item) => item.key === photo.key)
@@ -165,11 +179,12 @@ export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: b
         }
       }
     },
-    [setUploadError, updatePhoto],
+    [requestFeature, setUploadError, updatePhoto],
   );
 
   const startVideoUpload = useCallback(
     async (draftVideo: DraftVideo) => {
+      if (!requestFeature('fileUpload')) return false;
       if (
         uploadControllers.current.has(draftVideo.key) ||
         useAdDraftStore.getState().video?.key !== draftVideo.key
@@ -222,7 +237,7 @@ export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: b
         }
       }
     },
-    [setUploadError, setVideo],
+    [requestFeature, setUploadError, setVideo],
   );
 
   const requestMediaPermission = async (): Promise<boolean> => {
@@ -246,6 +261,7 @@ export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: b
   };
 
   const handleAddPhoto = async (replaceSelectedPhoto = false) => {
+    if (!requestFeature('fileUpload')) return;
     if (pickerLock.current) return;
     if (replaceSelectedPhoto && !selectedPhoto) return;
     const shouldCropSelectedPhoto = replaceSelectedPhoto && !selectedPhotoWasEdited;
@@ -304,6 +320,7 @@ export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: b
   };
 
   const handleSendSelectedPhoto = async () => {
+    if (!requestFeature('fileUpload')) return;
     if (!selectedPhoto || isSendingSelectedPhoto || isPicking) return;
     setIsSendingSelectedPhoto(true);
     setPhotoPreviewError('');
@@ -331,6 +348,7 @@ export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: b
   };
 
   const handleChooseVideo = async () => {
+    if (!requestFeature('fileUpload')) return;
     if (pickerLock.current) return;
     pickerLock.current = true;
     setIsPicking(true);
@@ -371,6 +389,7 @@ export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: b
   };
 
   const handleSendSelectedVideo = async () => {
+    if (!requestFeature('fileUpload')) return;
     if (!selectedVideo || isSendingSelectedVideo || isPicking) return;
     setIsSendingSelectedVideo(true);
     setVideoPreviewError('');
@@ -462,6 +481,7 @@ export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: b
   };
 
   const handleRetryPhoto = (photo: DraftPhoto) => {
+    if (!requestFeature('fileUpload')) return;
     setErrorMessage('');
     void updatePhoto(photo.key, { status: 'uploading' })
       .then(() => startPhotoUpload({ ...photo, status: 'uploading' }))
@@ -469,6 +489,7 @@ export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: b
   };
 
   const handleUploadPendingPhotos = () => {
+    if (!requestFeature('fileUpload')) return;
     if (photoUploadLock.current || isPicking) return;
     const pendingPhotos = useAdDraftStore
       .getState()
@@ -497,6 +518,7 @@ export default function AdsScreen({ forceFeatured = false }: { forceFeatured?: b
   };
 
   const handleRetryVideo = () => {
+    if (!requestFeature('fileUpload')) return;
     if (!video) return;
     setErrorMessage('');
     const retryVideo: DraftVideo = { ...video, status: 'uploading' };

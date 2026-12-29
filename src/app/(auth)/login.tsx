@@ -19,6 +19,7 @@ import { getAuthErrorMessage, normalizePhone } from '@/features/auth/api';
 import { PhoneInput } from '@/features/auth/components/PhoneInput';
 import { getLoginReturnParams } from '@/features/auth/returnRoute';
 import { useSendOtp } from '@/features/auth/useSendOtp';
+import { useAppConfig } from '@/features/app-config/AppConfigGate';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { HttpError } from '@/services/http';
 
@@ -42,6 +43,7 @@ export default function LoginScreen() {
   const [phoneError, setPhoneError] = useState('');
   const submitLock = useRef(false);
   const sendOtpMutation = useSendOtp();
+  const { requestFeature } = useAppConfig();
   const scheme = useColorScheme();
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
 
@@ -67,6 +69,14 @@ export default function LoginScreen() {
         },
       });
     } catch (error) {
+      if (
+        error instanceof HttpError &&
+        error.status === 403 &&
+        error.message === strings.appConfig.newRegistrationDisabled
+      ) {
+        requestFeature('newRegistration');
+        return;
+      }
       const retryAfter = error instanceof HttpError ? error.retryAfter : undefined;
       setErrorMessage(
         getAuthErrorMessage(
