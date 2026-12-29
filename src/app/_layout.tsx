@@ -78,7 +78,7 @@ export default function RootLayout() {
       <QueryClientProvider client={queryClient}>
         <ThemeProvider value={theme}>
           <StatusBar style="dark" />
-          <NavigationBar style="light" />
+          <NavigationBar style="dark" />
           {isLoading ? null : hydrationError ? (
             <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
               <View style={styles.errorContent}>
