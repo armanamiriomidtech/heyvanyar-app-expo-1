@@ -98,3 +98,13 @@ API; it does not call the gateway callback itself. Configure the backend
 `API_PUBLIC_URL` is reachable by Zarinpal. Keep gateway credentials on the
 server. The Expo scheme is `nejadshenas`; rebuild the native app after changing
 the scheme so the deep link is registered.
+
+
+# APK برای نصب مستقیم روی گوشی (تست)
+eas build --platform android --profile preview
+
+# AAB برای ارسال به Google Play
+eas build --platform android --profile production
+
+# Development client (برای تست توسعه)
+eas build --platform android --profile development

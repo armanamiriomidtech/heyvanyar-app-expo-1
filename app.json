@@ -22,7 +22,7 @@
         "foregroundImage": "./assets/images/android-icon-foreground.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.anonymous.nejadshenasApp"
+      "package": "ir.nejadshenas.app"
     },
     "web": {
       "output": "server",
@@ -74,7 +74,14 @@
         }
       },
       "eas": {
-        "projectId": "c02d5276-107e-462a-ad83-ea5c3153f6c1"
+        "projectId": "f19286e8-b137-4912-af4c-f8932346b5e2"
+      },
+      "expo-status-bar": {
+        "style": "dark"
+      },
+      "expo-navigation-bar": {
+        "enforceContrast": false,
+        "style": "dark"
       }
     }
   }
