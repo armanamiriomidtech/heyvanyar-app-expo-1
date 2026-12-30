@@ -16,6 +16,7 @@ import { AppText as Text } from '@/components/app-text';
 import { strings } from '@/constants/strings';
 import { Colors, Spacing } from '@/constants/theme';
 import { getAuthErrorMessage, logoutFromServer } from '@/features/auth/api';
+import { unregisterPushDevice } from '@/features/notifications/pushDeviceApi';
 import { getCurrentUser } from '@/features/profile/api';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useAuthStore } from '@/store/authStore';
@@ -49,6 +50,9 @@ export default function ProfileScreen() {
     setIsLoggingOut(true);
     setLogoutError('');
     try {
+      await unregisterPushDevice().catch((error: unknown) => {
+        console.warn('Failed to unregister push notification device', error);
+      });
       await logoutFromServer();
       await logout();
       queryClient.clear();

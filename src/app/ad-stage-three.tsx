@@ -1,12 +1,15 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -59,6 +62,12 @@ export default function AdStageThreeScreen() {
   const publishLock = useRef(false);
   const scheme = useColorScheme();
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+  const { height } = useWindowDimensions();
+  const [isMapFullscreenVisible, setIsMapFullscreenVisible] = useState(false);
+  const [mapPickerSession, setMapPickerSession] = useState(0);
+  const [selectedMapCoordinate, setSelectedMapCoordinate] = useState<MapCoordinates | null>(null);
+  const [mapPickerError, setMapPickerError] = useState('');
+  const [isSavingMapCoordinate, setIsSavingMapCoordinate] = useState(false);
 
   useEffect(() => {
     if (!canUseAdFlow) {
@@ -128,6 +137,29 @@ export default function AdStageThreeScreen() {
   const selectedLocation = details.locationSelection;
   const initialMapCenter =
     selectedLocation && hasCoordinates(selectedLocation) ? selectedLocation : null;
+  const openMapPicker = () => {
+    setMapPickerError('');
+    setSelectedMapCoordinate(
+      hasCoordinates(details)
+        ? { latitude: details.latitude, longitude: details.longitude }
+        : null,
+    );
+    setMapPickerSession((session) => session + 1);
+    setIsMapFullscreenVisible(true);
+  };
+  const confirmMapCoordinate = async () => {
+    if (!selectedMapCoordinate || isSavingMapCoordinate) return;
+    setIsSavingMapCoordinate(true);
+    setMapPickerError('');
+    try {
+      await setDetails(selectedMapCoordinate);
+      setIsMapFullscreenVisible(false);
+    } catch {
+      setMapPickerError(strings.tabs.adCoordinatesSaveError);
+    } finally {
+      setIsSavingMapCoordinate(false);
+    }
+  };
   const titleLength = details.title.trim().length;
   const descriptionLength = details.description.trim().length;
   const price = Number(details.price);
@@ -390,27 +422,25 @@ export default function AdStageThreeScreen() {
         <Text style={[styles.sectionLabel, { color: colors.text }]}>
           {strings.tabs.adCoordinateLabel}
         </Text>
-        <NeshanMap
-          key={
-            initialMapCenter
-              ? `${details.locationId}:${initialMapCenter.latitude}:${initialMapCenter.longitude}`
-              : 'default-map-center'
-          }
-          backgroundColor={colors.backgroundElement}
-          coordinate={hasCoordinates(details) ? details : null}
-          editable
-          errorColor={colors.error}
-          height={380}
-          initialCenter={initialMapCenter}
-          onError={() => setErrorMessage(strings.tabs.neshanMapLoadError)}
-          onCoordinateSelect={(coordinate: MapCoordinates) => {
-            setErrorMessage('');
-            void setDetails(coordinate).catch(() =>
-              setErrorMessage(strings.tabs.adCoordinatesSaveError),
-            );
-          }}
-          textColor={colors.text}
-        />
+        <View style={styles.mapPreview}>
+          <NeshanMap
+            backgroundColor={colors.backgroundElement}
+            coordinate={hasCoordinates(details) ? details : null}
+            editable
+            errorColor={colors.error}
+            height={380}
+            initialCenter={initialMapCenter}
+            onError={() => setErrorMessage(strings.tabs.neshanMapLoadError)}
+            textColor={colors.text}
+          />
+          <Pressable
+            accessibilityLabel={strings.tabs.adMapExpand}
+            accessibilityRole="button"
+            disabled={isPublishing}
+            onPress={openMapPicker}
+            style={StyleSheet.absoluteFill}
+          />
+        </View>
         {didAttemptPublish && !hasCoordinates(details) ? (
           <Text style={[styles.error, { color: colors.error }]}>
             {strings.tabs.adCoordinatesRequired}
@@ -476,6 +506,83 @@ export default function AdStageThreeScreen() {
           )}
         </Pressable>
       </View>
+      <Modal
+        animationType="fade"
+        onRequestClose={() => {
+          if (!isSavingMapCoordinate) setIsMapFullscreenVisible(false);
+        }}
+        statusBarTranslucent
+        visible={isMapFullscreenVisible}>
+        <View style={[styles.fullscreenMap, { backgroundColor: colors.background }]}>
+          <View style={StyleSheet.absoluteFill}>
+            <NeshanMap
+              key={mapPickerSession}
+              backgroundColor={colors.backgroundElement}
+              coordinate={selectedMapCoordinate}
+              editable
+              errorColor={colors.error}
+              height={height}
+              initialCenter={selectedMapCoordinate ?? initialMapCenter}
+              onCoordinateSelect={setSelectedMapCoordinate}
+              onError={() => setMapPickerError(strings.tabs.neshanMapLoadError)}
+              textColor={colors.text}
+            />
+          </View>
+          <SafeAreaView
+            edges={['top', 'bottom']}
+            pointerEvents="box-none"
+            style={styles.fullscreenMapControls}>
+            <Pressable
+              accessibilityLabel={strings.tabs.adMapClose}
+              accessibilityRole="button"
+              disabled={isSavingMapCoordinate}
+              onPress={() => setIsMapFullscreenVisible(false)}
+              style={({ pressed }) => [
+                styles.mapCloseButton,
+                { backgroundColor: colors.background },
+                pressed && !isSavingMapCoordinate ? styles.pressed : null,
+                isSavingMapCoordinate ? styles.disabled : null,
+              ]}>
+              <SymbolView
+                name={{ ios: 'xmark', android: 'close', web: 'close' }}
+                size={20}
+                tintColor={colors.text}
+              />
+            </Pressable>
+            <View style={styles.mapConfirmGroup}>
+              {mapPickerError ? (
+                <Text
+                  accessibilityRole="alert"
+                  style={[
+                    styles.mapPickerError,
+                    { color: colors.error, backgroundColor: colors.background },
+                  ]}>
+                  {mapPickerError}
+                </Text>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{
+                  disabled: !selectedMapCoordinate || isSavingMapCoordinate,
+                }}
+                disabled={!selectedMapCoordinate || isSavingMapCoordinate}
+                onPress={() => void confirmMapCoordinate()}
+                style={({ pressed }) => [
+                  styles.mapConfirmButton,
+                  { backgroundColor: colors.primary },
+                  pressed && !isSavingMapCoordinate ? styles.pressed : null,
+                  !selectedMapCoordinate || isSavingMapCoordinate ? styles.disabled : null,
+                ]}>
+                {isSavingMapCoordinate ? (
+                  <ActivityIndicator color={colors.onPrimary} />
+                ) : (
+                  <Text style={{ color: colors.onPrimary }}>{strings.tabs.locationConfirm}</Text>
+                )}
+              </Pressable>
+            </View>
+          </SafeAreaView>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -493,6 +600,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 16, fontWeight: '700', textAlign: 'right' },
   sectionLabel: { fontSize: 14, fontWeight: '500', textAlign: 'right' , marginTop: Spacing.two},
   coordinateValue: { fontSize: 12, textAlign: 'right' },
+  mapPreview: { position: 'relative' },
   optionRow: {
     alignItems: 'center',
     borderRadius: 10,
@@ -527,6 +635,35 @@ const styles = StyleSheet.create({
   },
   footerSecondaryButton: { borderWidth: 1, flex: 1 },
   footerPrimaryButton: { flex: 1 },
+  fullscreenMap: { flex: 1 },
+  fullscreenMapControls: {
+    alignItems: 'stretch',
+    flex: 1,
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+  },
+  mapCloseButton: {
+    alignItems: 'center',
+    borderRadius: 22,
+    height: 44,
+    justifyContent: 'center',
+    width: 44,
+  },
+  mapConfirmGroup: { gap: Spacing.two },
+  mapConfirmButton: {
+    alignItems: 'center',
+    borderRadius: 10,
+    justifyContent: 'center',
+    marginBottom: Spacing.three + Spacing.one,
+    minHeight: 48,
+  },
+  mapPickerError: {
+    borderRadius: 10,
+    lineHeight: 22,
+    padding: Spacing.two,
+    textAlign: 'center',
+  },
   retryButton: {
     alignItems: 'center',
     borderRadius: 10,

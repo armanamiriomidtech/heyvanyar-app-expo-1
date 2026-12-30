@@ -222,7 +222,9 @@ export default function HomeScreen() {
   );
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+    <SafeAreaView
+      edges={['top', 'left', 'right']}
+      style={[styles.container, { backgroundColor: colors.background }]}>
       <View style={styles.screen}>
         <View pointerEvents="box-none" style={styles.searchSection}>
           <View style={styles.searchRow}>

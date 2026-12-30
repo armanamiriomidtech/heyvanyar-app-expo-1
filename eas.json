@@ -28,7 +28,7 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "https://api.nejadshenas.ir",
         "EXPO_PUBLIC_CHAT_URL": "https://chat.nejadshenas.ir",
-        "EXPO_PUBLIC_SHOW_OTP": "false"
+        "EXPO_PUBLIC_SHOW_OTP": "true"
       }
     }
   },

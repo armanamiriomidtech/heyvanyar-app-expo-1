@@ -14,7 +14,11 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View, useColorScheme } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import {
+  SafeAreaProvider,
+  SafeAreaView,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 
 import { AppText as Text } from '@/components/app-text';
 import { strings } from '@/constants/strings';
@@ -22,6 +26,7 @@ import { Colors, FontFamilies, Spacing } from '@/constants/theme';
 import { getOrCreateGuestId } from '@/features/ads/viewTracking';
 import { AppConfigGate } from '@/features/app-config/AppConfigGate';
 import { isPostLoginRouteActive } from '@/features/auth/returnRoute';
+import { PushNotificationRegistration } from '@/features/notifications/PushNotificationRegistration';
 import { useAuthStore } from '@/store/authStore';
 
 SplashScreen.preventAutoHideAsync();
@@ -77,39 +82,61 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
         <ThemeProvider value={theme}>
-          <StatusBar style="dark" />
-          <NavigationBar style="dark" />
-          {isLoading ? null : hydrationError ? (
-            <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
-              <View style={styles.errorContent}>
-                <Text style={[styles.errorText, { color: colors.text }]}>
-                  {strings.auth.sessionRestoreError}
-                </Text>
-                <Pressable
-                  accessibilityLabel={strings.common.retry}
-                  accessibilityRole="button"
-                  onPress={() => void restoreSession()}
-                  style={[styles.retryButton, { backgroundColor: colors.primary }]}>
-                  <Text style={{ color: colors.onPrimary }}>{strings.common.retry}</Text>
-                </Pressable>
-              </View>
-            </SafeAreaView>
-          ) : fontError ? (
-            <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
-              <View style={styles.errorContent}>
-                <Text style={[styles.errorText, { color: colors.text }]}>
-                  {strings.common.fontLoadError}
-                </Text>
-              </View>
-            </SafeAreaView>
-          ) : (
-            <AppConfigGate>
-              <AuthNavigation />
-            </AppConfigGate>
-          )}
+          <View style={styles.root}>
+            <StatusBar style="dark" />
+            <NavigationBar style="dark" />
+            <PushNotificationRegistration enabled={status === 'authenticated' && !isLoading} />
+            {isLoading ? null : hydrationError ? (
+              <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
+                <View style={styles.errorContent}>
+                  <Text style={[styles.errorText, { color: colors.text }]}>
+                    {strings.auth.sessionRestoreError}
+                  </Text>
+                  <Pressable
+                    accessibilityLabel={strings.common.retry}
+                    accessibilityRole="button"
+                    onPress={() => void restoreSession()}
+                    style={[styles.retryButton, { backgroundColor: colors.primary }]}>
+                    <Text style={{ color: colors.onPrimary }}>{strings.common.retry}</Text>
+                  </Pressable>
+                </View>
+              </SafeAreaView>
+            ) : fontError ? (
+              <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
+                <View style={styles.errorContent}>
+                  <Text style={[styles.errorText, { color: colors.text }]}>
+                    {strings.common.fontLoadError}
+                  </Text>
+                </View>
+              </SafeAreaView>
+            ) : (
+              <AppConfigGate>
+                <AuthNavigation />
+              </AppConfigGate>
+            )}
+            <SystemNavigationBarBackdrop />
+          </View>
         </ThemeProvider>
       </QueryClientProvider>
     </SafeAreaProvider>
+  );
+}
+
+function SystemNavigationBarBackdrop() {
+  const insets = useSafeAreaInsets();
+  const scheme = useColorScheme();
+  const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+
+  if (insets.bottom <= 0) return null;
+
+  return (
+    <View
+      pointerEvents="none"
+      style={[
+        styles.navigationBarBackdrop,
+        { backgroundColor: colors.backgroundElement, height: insets.bottom },
+      ]}
+    />
   );
 }
 
@@ -190,6 +217,13 @@ function AuthNavigation() {
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1 },
+  navigationBarBackdrop: {
+    bottom: 0,
+    left: 0,
+    position: 'absolute',
+    right: 0,
+  },
   safeArea: { flex: 1 },
   errorContent: {
     flex: 1,

@@ -23,6 +23,12 @@ const storedPhotoSchema = z
     remote: z.boolean().optional(),
   })
   .strict();
+const storedDraftMediaSchema = z
+  .object({
+    photos: z.array(z.unknown()).optional(),
+    video: z.unknown().nullable().optional(),
+  })
+  .passthrough();
 const storedVideoSchema = z
   .object({
     key: z.string().min(1),
@@ -97,6 +103,8 @@ export interface DraftVideo extends StoredVideo {
   previewUri: string;
 }
 
+export type DraftMediaReference = Pick<StoredPhoto, 'key' | 'uri' | 'remote'>;
+
 type DraftStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 interface AdDraftState {
@@ -110,6 +118,8 @@ interface AdDraftState {
   details: DraftDetails;
   activeChat: boolean;
   showMobile: boolean;
+  hasCreationDraft: () => Promise<boolean>;
+  discardCreationDrafts: () => Promise<DraftMediaReference[]>;
   hydrate: (shortLink?: string, signal?: AbortSignal, isFeatured?: boolean) => Promise<void>;
   addPhoto: (photo: DraftPhoto) => Promise<void>;
   updatePhoto: (key: string, changes: Partial<StoredPhoto>) => Promise<void>;
@@ -338,6 +348,47 @@ export const useAdDraftStore = create<AdDraftState>((set, get) => ({
   },
   activeChat: true,
   showMobile: true,
+  hasCreationDraft: async () => {
+    await writeQueue;
+    const storedDrafts = await AsyncStorage.multiGet([DRAFT_KEY, FEATURED_DRAFT_KEY]);
+    return storedDrafts.some(([, value]) => value !== null);
+  },
+  discardCreationDrafts: async () => {
+    await writeQueue;
+    const storedDrafts = await AsyncStorage.multiGet([DRAFT_KEY, FEATURED_DRAFT_KEY]);
+    const mediaByKey = new Map<string, DraftMediaReference>();
+
+    for (const [, value] of storedDrafts) {
+      if (value === null) continue;
+      let rawDraft: unknown;
+      try {
+        rawDraft = JSON.parse(value);
+      } catch {
+        continue;
+      }
+      const parsedDraft = storedDraftMediaSchema.safeParse(rawDraft);
+      if (!parsedDraft.success) continue;
+
+      const photos = (parsedDraft.data.photos ?? []).flatMap((photo) => {
+        const parsedPhoto = storedPhotoSchema.safeParse(photo);
+        return parsedPhoto.success ? [parsedPhoto.data] : [];
+      });
+      const parsedVideo = storedVideoSchema.safeParse(parsedDraft.data.video);
+      for (const media of [
+        ...photos,
+        ...(parsedVideo.success && parsedVideo.data ? [parsedVideo.data] : []),
+      ]) {
+        mediaByKey.set(media.key, media);
+      }
+    }
+
+    await AsyncStorage.multiRemove([DRAFT_KEY, FEATURED_DRAFT_KEY]);
+    const currentMedia = await get().clearDraft();
+    for (const media of [...currentMedia.photos, ...(currentMedia.video ? [currentMedia.video] : [])]) {
+      mediaByKey.set(media.key, media);
+    }
+    return [...mediaByKey.values()];
+  },
   hydrate: async (shortLink, signal, isFeatured = false) => {
     const requestId = ++hydrateRequestId;
     const isCurrentRequest = () => requestId === hydrateRequestId && !signal?.aborted;

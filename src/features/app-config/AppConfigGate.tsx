@@ -17,6 +17,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AppText as Text } from '@/components/app-text';
 import { strings } from '@/constants/strings';
 import { Colors, Spacing } from '@/constants/theme';
+import { HttpError } from '@/services/http';
 
 import {
   appConfigQueryKey,
@@ -33,6 +34,17 @@ interface AppConfigContextValue {
 }
 
 const AppConfigContext = createContext<AppConfigContextValue | null>(null);
+
+function isNetworkError(error: unknown): boolean {
+  if (error instanceof HttpError) return false;
+  if (error instanceof TypeError) return true;
+  return (
+    error instanceof Error &&
+    /failed to fetch|network request failed|networkerror|load failed|connection (?:refused|failed|timed out)|timed out/i.test(
+      error.message,
+    )
+  );
+}
 
 export function useAppConfig(): AppConfigContextValue {
   const value = useContext(AppConfigContext);
@@ -85,7 +97,9 @@ export function AppConfigGate({ children }: { children: React.ReactNode }) {
         {query.isError ? (
           <>
             <Text accessibilityRole="alert" style={[styles.message, { color: colors.text }]}>
-              {strings.appConfig.loadError}
+              {isNetworkError(query.error)
+                ? strings.appConfig.connectionError
+                : strings.appConfig.loadError}
             </Text>
             <Pressable
               accessibilityRole="button"

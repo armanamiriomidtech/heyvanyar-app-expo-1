@@ -10,7 +10,7 @@ export function formatNumber(
 const toPersianDigits = (value: number) => formatNumber(value);
 
 export const strings = {
-  appName: 'هی‌ونیار',
+  appName: 'نژاد شناس',
   common: {
     continue: 'ادامه',
     loading: 'در حال بارگذاری',
@@ -22,6 +22,7 @@ export const strings = {
   },
   appConfig: {
     loading: 'در حال دریافت تنظیمات برنامه…',
+    connectionError: 'اتصال اینترنت شما قطع است. لطفاً اتصال خود را بررسی و دوباره تلاش کنید.',
     loadError:
       'کاربر گرامی، متأسفانه در دریافت تنظیمات برنامه مشکلی فنی پیش آمده است. تیم فنی در حال بررسی و رفع آن است. لطفاً چند دقیقهٔ دیگر دوباره تلاش کنید. بابت این مشکل از شما پوزش می‌خواهیم.',
     invalidResponse: 'پاسخ تنظیمات برنامه معتبر نیست.',
@@ -84,7 +85,7 @@ export const strings = {
       `تعداد درخواست‌ها بیش از حد مجاز است. ${toPersianDigits(seconds)} ثانیه دیگر تلاش کنید.`,
   },
   tabs: {
-    home: 'خانه',
+    home: 'آگهی ها',
     chat: 'چت',
     ads: 'آگهی',
     profile: 'پروفایل',
@@ -94,7 +95,7 @@ export const strings = {
     adBookmarksLoadingError: 'دریافت آگهی‌های نشان‌شده با مشکل روبه‌رو شد.',
     adBookmarksLoginRequired: 'برای دیدن آگهی‌های نشان‌شده، ابتدا وارد حساب کاربری شوید.',
     adBookmarksLoginAction: 'ورود',
-    homeTitle: 'به هی‌ونیار خوش آمدید',
+    homeTitle: 'به نژاد شناس خوش آمدید',
     homeDescription: 'آگهی‌های جدید را ببینید.',
     chatTitle: 'چت',
     chatDescription: 'گفتگوهای شما دربارهٔ آگهی‌ها در اینجا نمایش داده می‌شوند.',
@@ -260,6 +261,13 @@ export const strings = {
     deleteAdConfirmAction: 'تأیید و حذف',
     adDeleteError: 'حذف آگهی انجام نشد. دوباره تلاش کنید.',
     adUpdateError: 'بروزرسانی آگهی انجام نشد. دوباره تلاش کنید.',
+    draftBeforeEditMessage:
+      'یک آگهی ناتمام در پیش‌نویس دارید. اگر ادامه دهید، این پیش‌نویس پاک می‌شود. می‌خواهید آن را پاک کنید و ویرایش این آگهی را ادامه دهید؟',
+    draftBeforeEditCancel: 'انصراف',
+    draftBeforeEditConfirm: 'پاک‌کردن و ویرایش',
+    draftBeforeEditClose: 'بستن پیام پاک‌کردن پیش‌نویس',
+    draftCheckError: 'بررسی پیش‌نویس آگهی انجام نشد. دوباره تلاش کنید.',
+    draftDiscardError: 'پاک‌کردن پیش‌نویس آگهی انجام نشد. دوباره تلاش کنید.',
     editAdCancel: 'لغو ویرایش',
     editAdDetailsTitle: 'ویرایش آگهی',
     editAdPublish: 'ذخیرهٔ تغییرات',

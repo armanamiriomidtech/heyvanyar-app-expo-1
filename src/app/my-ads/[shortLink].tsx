@@ -4,6 +4,7 @@ import { SymbolView } from 'expo-symbols';
 import { useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Modal,
   Pressable,
   RefreshControl,
@@ -11,12 +12,14 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText as Text } from '@/components/app-text';
 import { formatNumber, strings } from '@/constants/strings';
 import { Colors, Spacing } from '@/constants/theme';
 import { deleteMyAd, getAdDetails, getAdViewStats } from '@/features/ads/api';
+import { useAdDraftStore } from '@/features/ads/draftStore';
+import { deleteStoredMedia } from '@/features/ads/mediaStorage';
 import { getAdStatusDisplay } from '@/features/ads/status';
 import MyAdPreviewScreen from '@/features/ads/MyAdPreview';
 import { getAuthErrorMessage } from '@/features/auth/api';
@@ -32,9 +35,14 @@ export default function MyAdManagementScreen() {
   const queryClient = useQueryClient();
   const scheme = useColorScheme();
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+  const insets = useSafeAreaInsets();
   const [actionError, setActionError] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
   const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
+  const [showDraftConfirmation, setShowDraftConfirmation] = useState(false);
+  const [isCheckingDraft, setIsCheckingDraft] = useState(false);
+  const [isDiscardingDraft, setIsDiscardingDraft] = useState(false);
+  const [draftActionError, setDraftActionError] = useState('');
   const chartScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const adQuery = useQuery({
     queryKey: ['my-ad', shortLink],
@@ -79,6 +87,53 @@ export default function MyAdManagementScreen() {
     if (adId == null || isDeleting) return;
     setActionError('');
     setShowDeleteConfirmation(true);
+  };
+
+  const navigateToEditAd = () => {
+    if (!shortLink) return;
+    router.push({
+      pathname: '/(tabs)/ads',
+      params: { shortLink },
+    });
+  };
+
+  const handleEditAd = async () => {
+    if (!shortLink || isCheckingDraft || isDiscardingDraft) return;
+    setIsCheckingDraft(true);
+    setActionError('');
+    try {
+      if (await useAdDraftStore.getState().hasCreationDraft()) {
+        setDraftActionError('');
+        setShowDraftConfirmation(true);
+      } else {
+        navigateToEditAd();
+      }
+    } catch (error) {
+      setActionError(getAuthErrorMessage(error, strings.tabs.draftCheckError));
+    } finally {
+      setIsCheckingDraft(false);
+    }
+  };
+
+  const confirmDiscardDraftAndEdit = async () => {
+    if (!shortLink || isDiscardingDraft) return;
+    setIsDiscardingDraft(true);
+    setDraftActionError('');
+    try {
+      const media = await useAdDraftStore.getState().discardCreationDrafts();
+      const cleanupResults = await Promise.allSettled(
+        media.filter((item) => !item.remote).map((item) => deleteStoredMedia(item.key, item.uri)),
+      );
+      if (cleanupResults.some((result) => result.status === 'rejected')) {
+        Alert.alert(strings.tabs.mediaCleanupError);
+      }
+      setShowDraftConfirmation(false);
+      navigateToEditAd();
+    } catch (error) {
+      setDraftActionError(getAuthErrorMessage(error, strings.tabs.draftDiscardError));
+    } finally {
+      setIsDiscardingDraft(false);
+    }
   };
 
   const confirmDelete = async () => {
@@ -277,12 +332,8 @@ export default function MyAdManagementScreen() {
               <MenuItem
                 colors={colors}
                 label={strings.tabs.editAd}
-                onPress={() =>
-                  router.push({
-                    pathname: '/(tabs)/ads',
-                    params: { shortLink },
-                  })
-                }
+                disabled={isCheckingDraft || isDiscardingDraft}
+                onPress={() => void handleEditAd()}
                 symbol="pencil"
               />
               <MenuItem
@@ -302,6 +353,75 @@ export default function MyAdManagementScreen() {
           </Text>
         ) : null}
       </ScrollView>
+      <Modal
+        animationType="fade"
+        onRequestClose={() => {
+          if (!isDiscardingDraft) setShowDraftConfirmation(false);
+        }}
+        transparent
+        visible={showDraftConfirmation}>
+        <View style={styles.draftModalOverlay}>
+          <Pressable
+            accessibilityLabel={strings.tabs.draftBeforeEditClose}
+            accessibilityRole="button"
+            disabled={isDiscardingDraft}
+            onPress={() => setShowDraftConfirmation(false)}
+            style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay, opacity: 0.45 }]}
+          />
+          <View
+            style={[
+              styles.draftConfirmSheet,
+              {
+                backgroundColor: colors.background,
+                paddingBottom: Math.max(Spacing.three, insets.bottom + Spacing.two),
+              },
+            ]}>
+            <Text style={[styles.draftConfirmMessage, { color: colors.text }]}>
+              {strings.tabs.draftBeforeEditMessage}
+            </Text>
+            {draftActionError ? (
+              <Text accessibilityRole="alert" style={[styles.error, { color: colors.error }]}>
+                {draftActionError}
+              </Text>
+            ) : null}
+            <View style={styles.draftConfirmActions}>
+              <Pressable
+                accessibilityRole="button"
+                disabled={isDiscardingDraft}
+                onPress={() => setShowDraftConfirmation(false)}
+                style={({ pressed }) => [
+                  styles.draftConfirmButton,
+                  { borderColor: colors.primary },
+                  pressed && !isDiscardingDraft ? styles.pressed : null,
+                  isDiscardingDraft ? styles.disabled : null,
+                ]}>
+                <Text style={[styles.draftConfirmButtonText, { color: colors.primary }]}>
+                  {strings.tabs.draftBeforeEditCancel}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: isDiscardingDraft }}
+                disabled={isDiscardingDraft}
+                onPress={() => void confirmDiscardDraftAndEdit()}
+                style={({ pressed }) => [
+                  styles.draftConfirmButton,
+                  { borderColor: colors.error },
+                  pressed && !isDiscardingDraft ? styles.pressed : null,
+                  isDiscardingDraft ? styles.disabled : null,
+                ]}>
+                {isDiscardingDraft ? (
+                  <ActivityIndicator color={colors.error} />
+                ) : (
+                  <Text style={[styles.draftConfirmButtonText, { color: colors.error }]}>
+                    {strings.tabs.draftBeforeEditConfirm}
+                  </Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
       <Modal
         animationType="fade"
         onRequestClose={() => {
@@ -512,6 +632,25 @@ const styles = StyleSheet.create({
   message: { fontSize: 15, lineHeight: 24, textAlign: 'center' },
   retryButton: { padding: Spacing.two },
   error: { fontSize: 14, lineHeight: 22, textAlign: 'right' },
+  draftModalOverlay: { flex: 1, justifyContent: 'flex-end' },
+  draftConfirmSheet: {
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    gap: Spacing.four,
+    padding: Spacing.three,
+  },
+  draftConfirmMessage: { fontSize: 14, lineHeight: 24, textAlign: 'center' },
+  draftConfirmActions: { flexDirection: 'row-reverse', gap: Spacing.two },
+  draftConfirmButton: {
+    alignItems: 'center',
+    backgroundColor: 'transparent',
+    borderRadius: 10,
+    borderWidth: 1,
+    flex: 1,
+    justifyContent: 'center',
+    minHeight: 48,
+  },
+  draftConfirmButtonText: { fontSize: 15, fontWeight: '500', textAlign: 'center' },
   deleteModalOverlay: { flex: 1, justifyContent: 'flex-end' },
   deleteConfirmSheet: {
     borderTopLeftRadius: 16,

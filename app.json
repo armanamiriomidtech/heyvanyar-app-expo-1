@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Nejad Shenas",
-    "slug": "heyvanyarApp",
+    "slug": "NejadShenasApp",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -59,6 +59,7 @@
           "microphonePermission": false
         }
       ],
+      "expo-notifications",
       "expo-secure-store",
       "expo-video"
     ],
